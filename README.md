@@ -45,7 +45,6 @@ Seluruh izin di bawah ini sesuai dengan deklarasi aktual di `app/src/main/Androi
 - `App.java`: Inisialisasi global aplikasi, adaptive density scaling, `CortexMemory`/`SmartMemory`/`HabitMemory`, pemindaian kapabilitas di background, serta pelepasan cache bitmap & screenshot via `onTrimMemory()`.
 - `NativeBridge.java`: Jembatan JNI ke pustaka C/C++ untuk pembacaan sensor thermal, GPU, profil proses, dan eksekusi daemon native.
 - `RootShell.java`: Eksekutor perintah shell root persisten untuk operasi sistem yang membutuhkan hak akses tinggi.
-- `ThermalService.java`: Layanan pemantauan suhu, baterai, dan pemicu aksi pendinginan latar belakang.
 - `BootReceiver.java`: Penerima siaran boot sistem untuk memulihkan status layanan dan jadwal saat perangkat dinyalakan ulang.
 - `Prefs.java` & `Logger.java`: Penyimpanan preferensi terpusat dan pencatat log runtime internal aplikasi.
 - `SplashActivity.java`: Layar pembuka aplikasi dan routing awal ke Onboarding atau Dashboard.
