@@ -86,7 +86,7 @@ public class SecurityToolkit {
         Process p = null;
         ScheduledFuture<?> killTask = null;
         try {
-            p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            p = new ProcessBuilder(com.ilmi.termon.core.SuArgs.command(cmd)).redirectErrorStream(true).start();
             try { p.getOutputStream().close(); } catch (Throwable ignored) {}
             final Process procRef = p;
             killTask = WATCHDOG.schedule(() -> {
@@ -121,7 +121,7 @@ public class SecurityToolkit {
         Process p = null;
         ScheduledFuture<?> killTask = null;
         try {
-            p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start();
+            p = new ProcessBuilder(com.ilmi.termon.core.SuArgs.command(cmd)).redirectErrorStream(true).start();
             try { p.getOutputStream().close(); } catch (Throwable ignored) {}
             final Process procRef = p;
             killTask = WATCHDOG.schedule(() -> {

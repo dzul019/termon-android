@@ -46,7 +46,7 @@ public class RootHandler {
         Process proc = null;
         ScheduledFuture<?> killer = null;
         try {
-            proc = Runtime.getRuntime().exec(new String[]{"su", "-c", "id"});
+            proc = Runtime.getRuntime().exec(SuArgs.command("id"));
             final Process pRef = proc;
             killer = WATCHDOG.schedule(() -> {
                 try { pRef.destroyForcibly(); } catch (Throwable ignored) {}
@@ -119,7 +119,7 @@ public class RootHandler {
         Process process = null;
         ScheduledFuture<?> killer = null;
         try {
-            process = Runtime.getRuntime().exec(new String[]{"su", "-c", command});
+            process = Runtime.getRuntime().exec(SuArgs.command(command));
             try { process.getOutputStream().close(); } catch (Throwable ignored) {}
             final Process pRef = process;
             killer = WATCHDOG.schedule(() -> {

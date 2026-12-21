@@ -60,7 +60,7 @@ public class RootShell {
         Process check = null;
         ScheduledFuture<?> killer = null;
         try {
-            check = new ProcessBuilder("su", "-c", "id").redirectErrorStream(true).start();
+            check = new ProcessBuilder(com.ilmi.termon.core.SuArgs.command("id")).redirectErrorStream(true).start();
             final Process pRef = check;
             killer = PROBE_WATCHDOG.schedule(() -> {
                 try { pRef.destroyForcibly(); } catch (Throwable ignored) {}
