@@ -20,7 +20,36 @@ public final class SentinelPolicy {
     );
 
     private static final Pattern BLOCKED_SHELL_PAT = Pattern.compile(
-        "(?i)(?:^|\\s)(?:rm\\s+-rf\\s+/|mkfs\\b|dd\\s+if=|chmod\\s+777\\s+/|su\\s+-c\\b|reboot\\b|setprop\\s+persist\\.)"
+        "(?i)(?:\\$\\(|`|\\beval\\b|\\bxargs\\b[^;&|\\n\\r]*\\b(?:sh|bash|ash|dash|zsh|rm|chmod|chown|curl|wget)\\b|(?:^|[\\s;&|'\"])(?:(?:/[\\w./-]+/)?rm\\s+(?:-[a-zA-Z-]+\\s+)*(?:-[a-z]*[rf][a-z]*|--(?:force|recursive|no-preserve-root))\\b[^;&|'\"]*\\s+(?:/|\\*|\\.(?:/|$|\\s|'\"))|(?:/[\\w./-]+/)?mkfs\\b|(?:/[\\w./-]+/)?dd\\b[^;&|'\"]*\\bif=|(?:/[\\w./-]+/)?chmod\\s+(?:-R\\s+)?(?:0?777|a\\+rwx)\\s+/|(?:/[\\w./-]+/)?su\\s+(?:0\\s+)?-c\\b|(?:/[\\w./-]+/)?find\\s+/[^;&|'\"]*-delete\\b|reboot\\b|setprop\\s+persist\\.)|\\|\\s*(?:busybox\\s+)?(?:/[\\w./-]+/)?(?:sh|bash|ash|dash|zsh)\\b)"
+    );
+
+    private static final String[] NON_SHELL_BUILTIN_COMMANDS = {
+        "write", "patch", "rollback", "read", "read_raw_output", "outline", "grep",
+        "review", "check_code", "dep_impact", "blast_radius", "code_hubs", "symbol_refs",
+        "sandbox_diff", "xml_id_check", "manifest_audit", "dead_code_scan", "secret_scan",
+        "unzip", "zip", "skills", "skill", "skill_install", "skill_learn", "memory_learn",
+        "notif_reply", "ui_type", "ui_type_send", "ui_type_enter", "ui_type_idx",
+        "ui_type_idx_enter", "ui_paste", "clipboard_set", "clipboard_get",
+        "open_url", "download", "schedule_add", "sub_agents", "yt_transcript",
+        "web_search", "web_fetch", "gh_pull", "gh_push", "take_screenshot"
+    };
+
+    private static boolean isNonShellBuiltin(String cmdName) {
+        if (cmdName == null || cmdName.isEmpty()) return false;
+        for (String b : NON_SHELL_BUILTIN_COMMANDS) {
+            if (cmdName.equals(b)) return true;
+        }
+        return false;
+    }
+
+    private static final Pattern SHELL_WRAPPER_PAT = Pattern.compile(
+        "(?i)(?:^|[\\s;&|\\n\\r])(?:(?:/[\\w./-]+/)?(?:sh|bash|ash|dash|zsh|python3?|perl|ruby)\\s+-[a-z]*c\\b|(?:/[\\w./-]+/)?python3?\\s+-m\\b|(?:/[\\w./-]+/)?(?:node|deno|bun)\\s+-[a-z]*[ep]\\b|(?:/[\\w./-]+/)?(?:perl|ruby|lua)\\s+-[a-z]*e\\b|(?:/[\\w./-]+/)?php\\s+-r\\b|(?:/[\\w./-]+/)?(?:sh|bash|ash|dash|zsh)\\s*<<<|busybox\\s+(?:sh|ash)\\b)|(?:^|[;&|\\n\\r])[ \\t]*(?:source|\\.)\\s+"
+    );
+    private static final Pattern TERMUX_RISKY_PAT = Pattern.compile(
+        "(?i)(?:^|[\\s;&|])(?:curl|wget|nc|ncat|socat|ssh|scp|sftp|pkg|apt|apt-get|pip|pip3|npm|npx|rm|chmod|chown|mv|git\\s+push)\\b"
+    );
+    private static final Pattern EXTRA_BLOCKED_SHELL_PAT = Pattern.compile(
+        "(?i)(?:\\$ifs\\b|/proc/self/environ|\\brm\\s+(?:-[a-zA-Z]+\\s+)*(?:-[a-z]*r[a-z]*\\s+-[a-z]*f|-[a-z]*f[a-z]*\\s+-[a-z]*r)[^;&|]*(?:\\s+/|\\s+~|\\s+\\$home|\\s+\\.\\.)|\\|\\s*(?:env\\s+)?(?:/[\\w./-]+/)?(?:sh|bash|ash|dash|zsh)\\b)"
     );
 
     private static final String[] TIER3_COMMANDS = {
@@ -138,7 +167,13 @@ public final class SentinelPolicy {
         if (rawCommand == null) return "";
         String trimmed = rawCommand.trim();
         if (trimmed.isEmpty()) return "";
-        int sp = trimmed.indexOf(' ');
+        int sp = -1;
+        for (int i = 0; i < trimmed.length(); i++) {
+            if (Character.isWhitespace(trimmed.charAt(i))) {
+                sp = i;
+                break;
+            }
+        }
         String first = sp > 0 ? trimmed.substring(0, sp) : trimmed;
         return first.toLowerCase(Locale.ROOT);
     }
@@ -148,10 +183,18 @@ public final class SentinelPolicy {
             return Tier.TIER1_SAFE;
         }
         String trimmed = rawCommand.trim();
-        if (BLOCKED_SHELL_PAT.matcher(trimmed).find()) {
-            return Tier.BLOCKED;
-        }
         String name = extractCommandName(trimmed);
+        if (!isNonShellBuiltin(name)) {
+            if (BLOCKED_SHELL_PAT.matcher(trimmed).find() || EXTRA_BLOCKED_SHELL_PAT.matcher(trimmed).find()) {
+                return Tier.BLOCKED;
+            }
+            if (SHELL_WRAPPER_PAT.matcher(trimmed).find()) {
+                return Tier.TIER3_SENSITIVE;
+            }
+        }
+        if ("termux".equals(name) || "termux_run".equals(name)) {
+            return TERMUX_RISKY_PAT.matcher(trimmed).find() ? Tier.TIER3_SENSITIVE : Tier.TIER2_CAUTION;
+        }
         for (String t3 : TIER3_COMMANDS) {
             if (name.equals(t3)) return Tier.TIER3_SENSITIVE;
         }
@@ -253,6 +296,7 @@ public final class SentinelPolicy {
 
     public static String redactSensitiveUrls(String input) {
         if (input == null || input.isEmpty()) return "";
-        return SENSITIVE_URL_PAT.matcher(input).replaceAll("[REDACTED_URL]");
+        String bounded = input.length() > 8192 ? input.substring(0, 8192) : input;
+        return SENSITIVE_URL_PAT.matcher(bounded).replaceAll("[REDACTED_URL]");
     }
 }

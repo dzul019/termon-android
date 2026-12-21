@@ -103,7 +103,7 @@ public class CloudTtsPlayer {
             STOPPED.set(false);
         }
         final Context appCtx = ctx.getApplicationContext();
-        final float effectiveSpeed = speed > 0.5f ? Math.max(0.95f, Math.min(1.38f, speed * 1.12f)) : 1.16f;
+        final float effectiveSpeed = speed > 0.5f ? Math.max(0.85f, Math.min(1.25f, speed)) : 1.00f;
         PLAY_EXEC.execute(() -> {
             Future<File> curFuture = null;
             Future<File> nextFuture = null;
@@ -245,8 +245,8 @@ public class CloudTtsPlayer {
             if (STOPPED.get() || PLAY_GEN.get() != expectedGen || Thread.currentThread().isInterrupted() || seg == null) return null;
             String chunk = seg.text != null ? seg.text.trim() : "";
             if (chunk.isEmpty()) return null;
-            float segRate = Math.max(0.88f, Math.min(1.38f, speed * seg.rateMul * 1.04f));
-            float cutePitch = Math.max(1.06f, Math.min(1.22f, seg.pitchMul * 1.12f));
+            float segRate = Math.max(0.88f, Math.min(1.18f, speed * seg.rateMul));
+            float cutePitch = Math.max(0.96f, Math.min(1.03f, seg.pitchMul));
             EdgeTtsClient client = new EdgeTtsClient();
             ACTIVE_CLIENTS.add(client);
             if (STOPPED.get() || PLAY_GEN.get() != expectedGen || Thread.currentThread().isInterrupted()) {

@@ -100,18 +100,9 @@ public class TokenUsageTracker {
         long tin = sp.getLong(KEY_TOTAL_IN, 0L);
         long tout = sp.getLong(KEY_TOTAL_OUT, 0L);
         long total = tin + tout;
-        long microIdr = sp.getLong(KEY_TOTAL_COST_MICRO_IDR, -1L);
-        long estRp;
-        if (microIdr >= 0L) {
-            estRp = Math.round(microIdr / 1000.0);
-        } else {
-            double estUsd = (tin / 1_000_000.0) * 0.30 + (tout / 1_000_000.0) * 1.20;
-            estRp = Math.round(estUsd * IDR_PER_USD);
-        }
         long cacheRead = sp.getLong(KEY_CACHE_READ_TOTAL, 0L);
         long savedEst = ToolOutputCompressor.getTotalSavedTokensEstimate();
-        String prefix = sp.getLong(KEY_EXACT_COUNT, 0L) > 0L ? "Rp" : "~Rp";
-        String base = formatCount(total) + " tok · " + prefix + String.format(Locale.US, "%,d", estRp);
+        String base = formatCount(total) + " tok";
         if (cacheRead > 0L) {
             base += " · cache " + formatCount(cacheRead);
         }

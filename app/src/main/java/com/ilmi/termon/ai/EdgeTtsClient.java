@@ -585,9 +585,10 @@ public class EdgeTtsClient {
 
             String cleanText = text.trim().replaceAll("\\s+", " ");
             String escaped = escapeXml(cleanText);
-            String langAttr = (xmlLang != null && !xmlLang.isEmpty()) ? xmlLang : "en-US";
+            String langAttr = escapeXml((xmlLang != null && !xmlLang.isEmpty()) ? xmlLang : "en-US");
+            String safeVoice = escapeXml(voice != null ? voice : "");
             String ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='" + langAttr + "'>"
-                + "<voice name='" + voice + "'>"
+                + "<voice name='" + safeVoice + "'>"
                 + "<prosody pitch='" + pitchStr + "' rate='" + rateStr + "' volume='+0%'>"
                 + escaped
                 + "</prosody></voice></speak>";

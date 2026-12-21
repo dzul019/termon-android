@@ -23,7 +23,7 @@ public class SpokenNarrator {
         public final float pitchMul;
 
         public Segment(String text, int pauseAfterMs) {
-            this(text, pauseAfterMs, 1.0f, 1.04f);
+            this(text, pauseAfterMs, 1.0f, 1.00f);
         }
 
         public Segment(String text, int pauseAfterMs, float rateMul, float pitchMul) {
@@ -230,7 +230,7 @@ public class SpokenNarrator {
             String t = merged.get(i).text;
             boolean isQ = t.endsWith("?");
             boolean isEx = t.endsWith("!");
-            float pitchMul = isQ ? 1.07f : (isEx ? 1.06f : (i % 2 == 0 ? 1.05f : 1.03f));
+            float pitchMul = isQ ? 1.02f : (isEx ? 1.01f : (i % 2 == 0 ? 1.00f : 0.99f));
             float rateMul = isQ ? 0.98f : (isEx ? 1.03f : (i == 0 ? 1.01f : 1.00f));
             int pause = (i == merged.size() - 1) ? 0 : 200;
             prosodyOut.add(new Segment(t, pause, rateMul, pitchMul));
@@ -297,8 +297,8 @@ public class SpokenNarrator {
 
     private static boolean looksLikeShell(String code) {
         String low = code.toLowerCase(Locale.US);
-        return low.contains("cd ") || low.contains("ls") || low.contains("rm ")
-            || low.contains("git ") || low.contains("unzip ") || low.contains("gh run")
+        return low.contains("cd ") || Pattern.compile("(?m)(?:^|[\\s;&|])ls(?:$|[\\s-])").matcher(low).find()
+            || low.contains("rm ") || low.contains("git ") || low.contains("unzip ") || low.contains("gh run")
             || low.contains("pkg ") || low.contains("apt ") || low.contains("mkdir ");
     }
 
@@ -315,7 +315,9 @@ public class SpokenNarrator {
                     if (rule == null) continue;
                     String match = rule.optString("match", "").toLowerCase(Locale.US);
                     String say = rule.optString("say", "");
-                    if (!match.isEmpty() && !say.isEmpty() && (low.startsWith(match) || low.contains(" " + match))) {
+                    String trimmedMatch = match.trim();
+                    if (!trimmedMatch.isEmpty() && !say.isEmpty()
+                        && Pattern.compile("(?:^|\\s)" + Pattern.quote(trimmedMatch) + "(?:$|\\s)").matcher(low).find()) {
                         actions.add(say);
                         break;
                     }
@@ -353,6 +355,8 @@ public class SpokenNarrator {
             }
         }
         r = r.replaceAll("`([^`]+)`", "$1");
+        r = r.replaceAll("(?i)\\bdzul\\b", "de zul");
+        r = r.replaceAll("!\\s+(?=[A-Za-z])", ", ");
         JSONObject abbrs = dict.optJSONObject("abbreviations");
         if (abbrs != null) {
             Iterator<String> keys = abbrs.keys();

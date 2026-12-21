@@ -47,6 +47,8 @@ public final class SandboxDiffEngine {
 
     private static final int MAX_TRACKED_FILES = 40;
     private static final Object LOCK = new Object();
+    private static final Object DISK_LOCK = new Object();
+    private static volatile boolean clearPending = false;
     private static final LinkedHashMap<String, SnapshotRecord> RECORDS = new LinkedHashMap<String, SnapshotRecord>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, SnapshotRecord> eldest) {
@@ -64,6 +66,7 @@ public final class SandboxDiffEngine {
         String safeAfter = afterText != null ? afterText : "";
         int[] stats = computeLineCounts(safeBefore, safeAfter);
         synchronized (LOCK) {
+            clearPending = false;
             SnapshotRecord prev = RECORDS.get(safePath);
             String baseBefore = prev != null ? prev.originalContent : safeBefore;
             boolean baseExisted = prev != null ? prev.existedBefore : existedBefore;
@@ -78,6 +81,7 @@ public final class SandboxDiffEngine {
                 baseExisted
             ));
         }
+        saveToDisk(AgentBrain.appContext);
     }
 
     public static List<FileDiffSummary> listSummaries() {
@@ -121,6 +125,22 @@ public final class SandboxDiffEngine {
         return sb.toString().trim();
     }
 
+    public static String loadCurrentContent(String relPath) {
+        if (relPath == null || relPath.trim().isEmpty()) return "";
+        synchronized (LOCK) {
+            SnapshotRecord rec = RECORDS.get(relPath.trim());
+            return rec != null && rec.currentContent != null ? rec.currentContent : "";
+        }
+    }
+
+    public static boolean isNewFile(String relPath) {
+        if (relPath == null || relPath.trim().isEmpty()) return false;
+        synchronized (LOCK) {
+            SnapshotRecord rec = RECORDS.get(relPath.trim());
+            return rec != null && !rec.existedBefore;
+        }
+    }
+
     public static String rollback(File sandboxDir, String relPath) {
         if (sandboxDir == null || relPath == null || relPath.trim().isEmpty()) {
             return "[ERROR] Parameter rollback tidak valid.";
@@ -150,8 +170,11 @@ public final class SandboxDiffEngine {
                 }
             }
             synchronized (LOCK) {
-                RECORDS.remove(key);
+                if (RECORDS.get(key) == rec) {
+                    RECORDS.remove(key);
+                }
             }
+            saveToDisk(AgentBrain.appContext);
             AgentAuditLog.record("TIER2_CAUTION", "rollback " + key, "ROLLED_BACK", "+" + rec.addedLines + " -" + rec.removedLines);
             return "Rollback berhasil: " + key;
         } catch (Throwable t) {
@@ -171,7 +194,24 @@ public final class SandboxDiffEngine {
 
     public static void clear() {
         synchronized (LOCK) {
+            clearPending = true;
             RECORDS.clear();
+        }
+        final android.content.Context ctx = AgentBrain.appContext;
+        if (ctx != null) {
+            Thread t = new Thread(() -> {
+                try {
+                    saveToDisk(ctx);
+                } finally {
+                    synchronized (LOCK) {
+                        clearPending = false;
+                    }
+                }
+            });
+            t.setDaemon(true);
+            t.start();
+        } else {
+            clearPending = false;
         }
     }
 
@@ -189,5 +229,83 @@ public final class SandboxDiffEngine {
             if (n != null) added++;
         }
         return new int[]{added, removed};
+    }
+
+    public static void saveToDisk(android.content.Context ctx) {
+        if (ctx == null) return;
+        synchronized (DISK_LOCK) {
+            try {
+                org.json.JSONArray arr = new org.json.JSONArray();
+                synchronized (LOCK) {
+                    int saved = 0;
+                    for (SnapshotRecord rec : RECORDS.values()) {
+                        if (saved >= 20) break;
+                        if (rec.currentContent.length() > 131072 || rec.originalContent.length() > 131072) continue;
+                        org.json.JSONObject o = new org.json.JSONObject();
+                        o.put("relPath", rec.relPath);
+                        o.put("originalContent", rec.originalContent);
+                        o.put("currentContent", rec.currentContent);
+                        o.put("addedLines", rec.addedLines);
+                        o.put("removedLines", rec.removedLines);
+                        o.put("updatedAtMs", rec.updatedAtMs);
+                        o.put("existedBefore", rec.existedBefore);
+                        arr.put(o);
+                        saved++;
+                    }
+                }
+                byte[] payload = arr.toString().getBytes(StandardCharsets.UTF_8);
+                java.io.File dir = ctx.getFilesDir();
+                java.io.File out = new java.io.File(dir, "termon_diff_snapshots.json");
+                java.io.File tmp = new java.io.File(dir, "termon_diff_snapshots.json.tmp");
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp, false)) {
+                    fos.write(payload);
+                    fos.flush();
+                }
+                if (!tmp.renameTo(out)) {
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out, false)) {
+                        fos.write(payload);
+                    }
+                    tmp.delete();
+                }
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    public static void restoreFromDiskIfNeeded(android.content.Context ctx) {
+        if (ctx == null || clearPending) return;
+        synchronized (LOCK) {
+            if (clearPending || !RECORDS.isEmpty()) return;
+        }
+        try {
+            byte[] buf;
+            synchronized (DISK_LOCK) {
+                java.io.File f = new java.io.File(ctx.getFilesDir(), "termon_diff_snapshots.json");
+                if (!f.exists() || f.length() == 0L || f.length() > 3L * 1024L * 1024L) return;
+                buf = new byte[(int) f.length()];
+                try (java.io.FileInputStream fis = new java.io.FileInputStream(f)) {
+                    int off = 0, n;
+                    while (off < buf.length && (n = fis.read(buf, off, buf.length - off)) > 0) off += n;
+                }
+            }
+            org.json.JSONArray arr = new org.json.JSONArray(new String(buf, StandardCharsets.UTF_8));
+            synchronized (LOCK) {
+                if (clearPending || !RECORDS.isEmpty()) return;
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    String rp = o.optString("relPath", "");
+                    if (rp.isEmpty()) continue;
+                    RECORDS.put(rp, new SnapshotRecord(
+                        rp,
+                        o.optString("originalContent", ""),
+                        o.optString("currentContent", ""),
+                        o.optInt("addedLines", 0),
+                        o.optInt("removedLines", 0),
+                        o.optLong("updatedAtMs", 0L),
+                        o.optBoolean("existedBefore", false)
+                    ));
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 }

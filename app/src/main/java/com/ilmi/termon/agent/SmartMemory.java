@@ -115,7 +115,9 @@ public class SmartMemory {
         for(int i = memories.size() - count; i < memories.size(); i++) {
             String[] parts = memories.get(i).split("\\|", 2);
             if(parts.length > 1) {
-                sb.append("- ").append(parts[1]).append("\n");
+                String ts = "";
+                try { ts = CortexMemory.formatMemTs(Long.parseLong(parts[0])); } catch (Exception ignored) {}
+                sb.append("- ").append(ts).append(parts[1]).append("\n");
             }
         }
 

@@ -64,12 +64,13 @@ public final class NativeDeepTools {
     }
 
     public static String getPromptSchema() {
-        return "[MODE DEEP AKTIF - 5 NATIVE TOOLSETS (gunakan [[RUN]] <tool> <arg>)]:\n"
+        return "[MODE DEEP AKTIF - 6 TOOLSETS (gunakan [[RUN]] <tool> <arg>)]:\n"
             + "1) apk_inspect: deep_apk_info <pkg_atau_file.apk> | deep_apk_strings <file> [filter]\n"
             + "2) binary_hex: deep_file_magic <file> | deep_hex_dump <file> [offset] [len] | deep_sqlite_schema <file.db>\n"
             + "3) web_deep: deep_web_headers <url> (header HTTP, CSP, cookie, script & endpoint API)\n"
-            + "4) sys_deep (Shizuku/Root): deep_sys_ports | deep_sys_procs [filter] | deep_sys_dumpsys <pkg> | deep_sys_logcat [filter]\n"
+            + "4) sys_deep (Shizuku): deep_sys_ports | deep_sys_procs [filter] | deep_sys_dumpsys <pkg> | deep_sys_logcat [filter]\n"
             + "5) build_check: deep_code_audit <file_atau_folder> (validasi sintaks Java/XML/JSON/JS & scan rahasia)\n"
+            + "6) termux_env (2-arah stdout/stderr/exitCode, isolasi $HOME/.termon_work tanpa root): termux_run <perintah> (bisa install paket pkg install -y / pip / npm dan jalankan test nyata)\n"
             + "Info daftar tool: deep_tools";
     }
 
@@ -153,6 +154,9 @@ public final class NativeDeepTools {
             return CodebaseIntelligence.redactSecrets(inspectApkFile(local));
         }
         if (ctx != null && PKG_PATTERN.matcher(arg).matches()) {
+            if (SentinelPolicy.isSensitivePackageBlocked(arg)) {
+                return "[BLOCKED] Paket sensitif tidak diizinkan untuk diinspeksi.";
+            }
             return inspectInstalledPackage(ctx, arg);
         }
         return "[ERROR] Target tidak ditemukan di sandbox dan bukan nama paket valid: " + arg;
@@ -213,9 +217,14 @@ public final class NativeDeepTools {
         boolean hasManifest = false;
         Set<String> abis = new LinkedHashSet<>();
         List<String> nativeLibs = new ArrayList<>();
+        boolean zipTruncated = false;
         try (ZipFile zf = new ZipFile(f)) {
             Enumeration<? extends ZipEntry> en = zf.entries();
             while (en.hasMoreElements()) {
+                if (totalEntries >= 4000) {
+                    zipTruncated = true;
+                    break;
+                }
                 ZipEntry e = en.nextElement();
                 totalEntries++;
                 String n = e.getName();
@@ -235,7 +244,7 @@ public final class NativeDeepTools {
         StringBuilder sb = new StringBuilder();
         sb.append("[EVIDENCE:apk_inspect] File: ").append(f.getName())
             .append(" (").append(String.format(Locale.US, "%.1f KB", f.length() / 1024.0)).append(")\n");
-        sb.append("Entries: ").append(totalEntries)
+        sb.append("Entries: ").append(totalEntries).append(zipTruncated ? "+" : "")
             .append(" | Manifest: ").append(hasManifest ? "YA" : "TIDAK")
             .append(" | DEX: ").append(dexCount).append("\n");
         sb.append("ABIs: ").append(abis.isEmpty() ? "none (pure Java/Kotlin)" : String.join(", ", abis)).append("\n");
@@ -301,13 +310,23 @@ public final class NativeDeepTools {
             byte[] buf = new byte[8192];
             int n;
             boolean first = true;
+            long hashed = 0L;
+            final long maxHashBytes = 32L * 1024L * 1024L;
+            boolean hashTruncated = false;
             while ((n = in.read(buf)) > 0) {
                 if (first) {
                     headLen = Math.min(16, n);
                     System.arraycopy(buf, 0, head, 0, headLen);
                     first = false;
                 }
-                md.update(buf, 0, n);
+                if (hashed < maxHashBytes) {
+                    int take = (int) Math.min(n, maxHashBytes - hashed);
+                    md.update(buf, 0, take);
+                    hashed += take;
+                } else {
+                    hashTruncated = true;
+                    break;
+                }
                 if (total < 512 * 1024L) {
                     for (int i = 0; i < n; i++) freq[buf[i] & 0xFF]++;
                     total += n;
@@ -316,7 +335,7 @@ public final class NativeDeepTools {
             byte[] dig = md.digest();
             StringBuilder hx = new StringBuilder();
             for (byte b : dig) hx.append(String.format(Locale.US, "%02x", b & 0xFF));
-            sha256 = hx.toString();
+            sha256 = hashTruncated ? (hx.toString() + " (partial 32MB)") : hx.toString();
         } catch (Throwable t) {
             return "[ERROR] Gagal membaca file: " + t.getMessage();
         }
@@ -428,8 +447,10 @@ public final class NativeDeepTools {
             if (b0 == 169 && b1 == 254) return false;
             if (b0 == 172 && b1 >= 16 && b1 <= 31) return false;
             if (b0 == 192 && b1 == 168) return false;
-            if (b0 == 192 && b1 == 0 && b2 == 0) return false;
+            if (b0 == 192 && b1 == 0 && (b2 == 0 || b2 == 2)) return false;
             if (b0 == 198 && (b1 == 18 || b1 == 19)) return false;
+            if (b0 == 198 && b1 == 51 && b2 == 100) return false;
+            if (b0 == 203 && b1 == 0 && b2 == 113) return false;
             return true;
         }
         if (raw.length == 16) {
@@ -447,6 +468,9 @@ public final class NativeDeepTools {
             for (int i = 0; i < 10; i++) {
                 if (raw[i] != 0) { mappedV4 = false; break; }
             }
+            if (mappedV4 && raw[10] == 0 && raw[11] == 0 && (raw[12] != 0 || raw[13] != 0 || raw[14] != 0 || raw[15] != 0)) {
+                return false;
+            }
             if (mappedV4 && (raw[10] & 0xFF) == 0xFF && (raw[11] & 0xFF) == 0xFF) {
                 int v0 = raw[12] & 0xFF;
                 int v1 = raw[13] & 0xFF;
@@ -456,8 +480,10 @@ public final class NativeDeepTools {
                 if (v0 == 169 && v1 == 254) return false;
                 if (v0 == 172 && v1 >= 16 && v1 <= 31) return false;
                 if (v0 == 192 && v1 == 168) return false;
-                if (v0 == 192 && v1 == 0 && v2 == 0) return false;
+                if (v0 == 192 && v1 == 0 && (v2 == 0 || v2 == 2)) return false;
                 if (v0 == 198 && (v1 == 18 || v1 == 19)) return false;
+                if (v0 == 198 && v1 == 51 && v2 == 100) return false;
+                if (v0 == 203 && v1 == 0 && v2 == 113) return false;
             }
             return true;
         }
@@ -465,12 +491,16 @@ public final class NativeDeepTools {
     }
 
     private static String execWebHeaders(String urlStr) {
-        if (!urlStr.startsWith("http://") && !urlStr.startsWith("https://")) {
+        String lowUrl = urlStr.toLowerCase(Locale.ROOT);
+        if (!lowUrl.startsWith("http://") && !lowUrl.startsWith("https://")) {
             return "[ERROR] URL harus diawali http:// atau https://";
         }
         HttpURLConnection conn = null;
         try {
             URL parsedUrl = new URL(urlStr);
+            if (parsedUrl.getUserInfo() != null && !parsedUrl.getUserInfo().isEmpty()) {
+                return "[BLOCKED] URL dengan kredensial user:pass@ tidak diizinkan.";
+            }
             String host = parsedUrl.getHost();
             if (host == null || host.trim().isEmpty()) {
                 return "[ERROR] Host URL tidak valid.";
@@ -566,7 +596,25 @@ public final class NativeDeepTools {
                     if (k.contains("content-type") || k.contains("server") || k.contains("security")
                             || k.contains("strict-transport") || k.contains("x-frame") || k.contains("set-cookie")
                             || k.contains("cache-control") || k.contains("x-powered")) {
-                        sb.append("  ").append(e.getKey()).append(": ").append(String.join("; ", e.getValue())).append("\n");
+                        if (k.contains("set-cookie")) {
+                            List<String> safeCookies = new ArrayList<>();
+                            for (String cv : e.getValue()) {
+                                if (cv == null) continue;
+                                String[] parts = cv.split(";");
+                                if (parts.length == 0) continue;
+                                int eq = parts[0].indexOf('=');
+                                StringBuilder csb = new StringBuilder();
+                                if (eq > 0) csb.append(parts[0].substring(0, eq).trim()).append("=[REDACTED]");
+                                else csb.append("[REDACTED]");
+                                for (int ci = 1; ci < parts.length; ci++) {
+                                    csb.append("; ").append(parts[ci].trim());
+                                }
+                                safeCookies.add(csb.toString());
+                            }
+                            sb.append("  ").append(e.getKey()).append(": ").append(String.join(" | ", safeCookies)).append("\n");
+                        } else {
+                            sb.append("  ").append(e.getKey()).append(": ").append(String.join("; ", e.getValue())).append("\n");
+                        }
                     }
                 }
             }
@@ -591,7 +639,7 @@ public final class NativeDeepTools {
                     if (!apis.isEmpty()) sb.append("API Endpoints (").append(apis.size()).append("): ").append(String.join(", ", apis)).append("\n");
                 }
             }
-            return sb.toString().trim();
+            return SentinelPolicy.redactSensitiveUrls(CodebaseIntelligence.redactSecrets(sb.toString().trim()));
         } catch (Throwable t) {
             return "[ERROR] Gagal inspeksi web: " + t.getMessage();
         } finally {
@@ -659,11 +707,14 @@ public final class NativeDeepTools {
         if (!PKG_PATTERN.matcher(pkg).matches()) {
             return "[ERROR] Nama paket tidak valid: " + pkg;
         }
+        if (SentinelPolicy.isSensitivePackageBlocked(pkg)) {
+            return "[BLOCKED] Paket sensitif tidak diizinkan untuk diinspeksi.";
+        }
         String out = runPrivCmd("dumpsys package " + pkg + " 2>/dev/null | grep -E 'versionName|versionCode|targetSdk|userId|granted=true' | head -n 35");
         if (out == null || out.trim().isEmpty()) {
             return "[ERROR] deep_sys_dumpsys memerlukan Shizuku atau Root (atau paket tidak ditemukan).";
         }
-        return "[EVIDENCE:sys_dumpsys] " + pkg + ":\n" + out.trim();
+        return SentinelPolicy.redactSensitiveUrls(CodebaseIntelligence.redactSecrets("[EVIDENCE:sys_dumpsys] " + pkg + ":\n" + out.trim()));
     }
 
     private static String execSysLogcat(String filter) {

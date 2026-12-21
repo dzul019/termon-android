@@ -3,18 +3,11 @@ package com.ilmi.termon.agent;
 import com.ilmi.termon.Logger;
 import com.ilmi.termon.model.Action;
 import com.ilmi.termon.model.Skill;
-import java.util.ArrayDeque;
-import java.util.Deque;
 
 public class SafetyGuard {
 
-    private static SafetyGuard instance;
-    private final Deque<Action> undoStack = new ArrayDeque<>();
-    private static final int MAX_UNDO = 10;
+    private static volatile SafetyGuard instance;
     private volatile boolean emergencyStop = false;
-    private int actionCount = 0;
-    private long windowStart = System.currentTimeMillis();
-    private static final int MAX_ACTIONS_PER_MINUTE = 30;
 
     public enum SafetyLevel { SAFE, CAUTION, DANGEROUS, CRITICAL }
 
@@ -25,7 +18,7 @@ public class SafetyGuard {
         return instance;
     }
 
-    public synchronized SentinelPolicy.Decision validateCommand(String rawCommand) {
+    public SentinelPolicy.Decision validateCommand(String rawCommand) {
         if (emergencyStop) {
             AgentAuditLog.record("EMERGENCY", SentinelPolicy.extractCommandName(rawCommand), "DENIED", "Emergency stop aktif");
             return new SentinelPolicy.Decision(false, SentinelPolicy.Tier.BLOCKED, SentinelPolicy.extractCommandName(rawCommand), "Emergency stop aktif.");
@@ -37,32 +30,38 @@ public class SafetyGuard {
         return SentinelPolicy.classifyCommand(rawCommand);
     }
 
-    public synchronized boolean validateAction(Action action) {
-        if (action == null) return false;
+    public boolean validateAction(Action action) {
+        if (action == null || action.type == null) return false;
         if (emergencyStop) {
             Logger.add("[SafetyGuard] Emergency stop active, blocking all actions");
-            AgentAuditLog.record("EMERGENCY", action.type != null ? action.type.name() : "UNKNOWN", "DENIED", "Emergency stop aktif");
-            return false;
-        }
-
-        if (!isWithinRateLimit()) {
-            Logger.add("[SafetyGuard] Action rate limit exceeded");
-            return false;
-        }
-
-        if (action.type == Action.Type.SHELL) {
-            Logger.add("[SafetyGuard] Kernel/Shell action blocked for AI: " + action.type);
+            AgentAuditLog.record("EMERGENCY", action.type.name(), "DENIED", "Emergency stop aktif");
             return false;
         }
 
         if (action.safetyLevel == Action.SafetyLevel.CRITICAL) {
             Logger.add("[SafetyGuard] CRITICAL action blocked: " + action.type);
+            AgentAuditLog.record("CRITICAL", action.type.name(), "BLOCKED", "Aksi kritikal diblokir");
             return false;
         }
 
+        if (action.type == Action.Type.SHELL) {
+            String cmd = action.parameters != null ? action.parameters.optString("command", "") : "";
+            if (cmd == null || cmd.trim().isEmpty()) {
+                return false;
+            }
+            SentinelPolicy.Decision decision = SentinelPolicy.evaluateAndConfirm(cmd);
+            return decision.allowed;
+        }
+
         if (action.safetyLevel == Action.SafetyLevel.DANGEROUS) {
-            Logger.add("[SafetyGuard] DANGEROUS action requires confirmation: " + action.type);
-            return false;
+            String summary = action.type.name().toLowerCase(java.util.Locale.ROOT);
+            if (action.parameters != null && action.parameters.length() > 0) {
+                String cleanParams = SentinelPolicy.redactSensitiveUrls(CredentialProxy.sanitizeForContext(action.parameters.toString()));
+                if (cleanParams.length() > 120) cleanParams = cleanParams.substring(0, 120) + "...";
+                summary = summary + " (" + cleanParams + ")";
+            }
+            SentinelPolicy.Decision decision = SentinelPolicy.evaluateAndConfirm("ui_type_send " + summary);
+            return decision.allowed;
         }
 
         if (action.safetyLevel == Action.SafetyLevel.CAUTION) {
@@ -90,32 +89,9 @@ public class SafetyGuard {
     }
 
     public synchronized void recordAction(Action action) {
-        if (action != null && action.canUndo && action.undoAction != null) {
-            undoStack.push(action);
-            if (undoStack.size() > MAX_UNDO) {
-                undoStack.removeLast();
-            }
+        if (action != null && action.type != null) {
+            AgentAuditLog.record("ACTION", action.type.name(), "EXECUTED", "Aksi selesai dieksekusi");
         }
-        actionCount++;
-    }
-
-    public synchronized Action getLastAction() {
-        return undoStack.peek();
-    }
-
-    public synchronized Action undoLast() {
-        if (undoStack.isEmpty()) return null;
-        Action action = undoStack.pop();
-        Logger.add("[SafetyGuard] Undo: " + action.type);
-        return action;
-    }
-
-    public synchronized int getUndoStackSize() {
-        return undoStack.size();
-    }
-
-    public synchronized void clearUndoStack() {
-        undoStack.clear();
     }
 
     public synchronized void triggerEmergencyStop() {
@@ -126,29 +102,15 @@ public class SafetyGuard {
 
     public synchronized void clearEmergencyStop() {
         emergencyStop = false;
-        actionCount = 0;
-        windowStart = System.currentTimeMillis();
         Logger.add("[SafetyGuard] Emergency stop cleared");
         AgentAuditLog.record("EMERGENCY", "emergency_stop", "CLEARED", "Emergency stop dilepas");
     }
 
-    public synchronized boolean isEmergencyStop() {
+    public boolean isEmergencyStop() {
         return emergencyStop;
-    }
-
-    private synchronized boolean isWithinRateLimit() {
-        long now = System.currentTimeMillis();
-        if (now - windowStart > 60000) {
-            actionCount = 0;
-            windowStart = now;
-        }
-        return actionCount < MAX_ACTIONS_PER_MINUTE;
     }
 
     public synchronized void reset() {
         emergencyStop = false;
-        actionCount = 0;
-        windowStart = System.currentTimeMillis();
-        undoStack.clear();
     }
 }

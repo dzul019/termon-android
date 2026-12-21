@@ -29,7 +29,39 @@ public class ChatSessionStore {
     private static final Object FILE_LOCK = new Object();
     private static final Object DISK_LOCK = new Object();
     private static final int MAX_CONTENT_CHARS = 16384;
-    private static final int MAX_TRACE_CHARS = 2048;
+    private static final int MAX_TRACE_CHARS = 32768;
+
+    private static String truncateTracePreserveTools(String trace, int maxChars) {
+        if (trace == null || trace.length() <= maxChars) return trace != null ? trace : "";
+        String[] parts = trace.split(" -> ");
+        java.util.List<String> list = new java.util.ArrayList<>(parts.length);
+        int total = 0;
+        for (int i = 0; i < parts.length; i++) {
+            String p = parts[i].trim();
+            if (p.isEmpty()) continue;
+            list.add(p);
+            total += p.length() + 4;
+        }
+        while (total > maxChars && list.size() > 1) {
+            int dropIdx = -1;
+            for (int i = 0; i < list.size() - 1; i++) {
+                if (list.get(i).startsWith("Berpikir:")) {
+                    dropIdx = i;
+                    break;
+                }
+            }
+            if (dropIdx < 0) break;
+            total -= (list.remove(dropIdx).length() + 4);
+        }
+        while (total > maxChars && list.size() > 1) {
+            total -= (list.remove(0).length() + 4);
+        }
+        String joined = String.join(" -> ", list);
+        if (joined.length() > maxChars) {
+            joined = joined.substring(joined.length() - maxChars);
+        }
+        return joined;
+    }
     private static List<Session> cachedSessions = null;
     private static boolean cacheLoaded = false;
     private static final java.util.concurrent.ExecutorService WRITE_EXEC =
@@ -223,7 +255,7 @@ public class ChatSessionStore {
                         if (c.length() > MAX_CONTENT_CHARS) c = c.substring(0, MAX_CONTENT_CHARS);
                         writer.name("content").value(c);
                         if (!mi.trace.isEmpty()) {
-                            String t = mi.trace.length() > MAX_TRACE_CHARS ? mi.trace.substring(0, MAX_TRACE_CHARS) : mi.trace;
+                            String t = truncateTracePreserveTools(mi.trace, MAX_TRACE_CHARS);
                             writer.name("trace").value(t);
                         }
                         if (!mi.fileOut.isEmpty()) {
