@@ -6,7 +6,7 @@
     android:orientation="horizontal"
     android:baselineAligned="false"
     android:gravity="center_vertical"
-    android:background="?attr/selectableItemBackground"
+    android:background="@drawable/bg_ripple_pill"
     android:paddingHorizontal="12dp"
     android:paddingVertical="10dp"
     android:layout_marginBottom="4dp"
@@ -58,5 +58,5 @@
         android:textColor="@color/text_tertiary"
         android:textSize="17sp"
         android:contentDescription="@string/cd_delete_chat"
-        android:background="?attr/selectableItemBackgroundBorderless"/>
+        android:background="@android:color/transparent"/>
 </LinearLayout>

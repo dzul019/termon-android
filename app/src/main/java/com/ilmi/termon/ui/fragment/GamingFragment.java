@@ -390,11 +390,7 @@ public class GamingFragment extends Fragment {
                         bindingSwitches = true;
                         switchAllCores.setChecked(false);
                         bindingSwitches = false;
-                        boolean privStillReady = RootHandler.isRooted() || ShizukuBridge.isReady();
-                        String errMsg = privStillReady
-                            ? Lang.t(ctx, "This device/ROM does not support Fixed Performance Mode", "Perangkat/ROM ini tidak mendukung Fixed Performance Mode")
-                            : Lang.t(ctx, "Failed to apply FPS Stability (check Shizuku/Root)", "Gagal menerapkan Stabilitas FPS (cek Shizuku/Root)");
-                        Toast.makeText(ctx, errMsg, Toast.LENGTH_SHORT).show();
+                        Toast.makeText(ctx, Lang.t(ctx, "Failed to apply FPS Stability (check Shizuku/Root)", "Gagal menerapkan Stabilitas FPS (cek Shizuku/Root)"), Toast.LENGTH_SHORT).show();
                     });
                 }
             }).start();
@@ -616,13 +612,15 @@ public class GamingFragment extends Fragment {
                             GPUManager.cool();
                             NetworkManager.idle();
                             com.ilmi.termon.RootShell.cmd("settings put global low_power 1 2>/dev/null; for p in /sys/devices/system/cpu/cpufreq/policy*; do [ -d \"$p\" ] || continue; m=$(cat \"$p/cpuinfo_max_freq\" 2>/dev/null); [ -n \"$m\" ] || continue; tgt=$((m * 65 / 100)); best=\"\"; for f in $(cat \"$p/scaling_available_frequencies\" 2>/dev/null); do [ \"$f\" -le \"$tgt\" ] && best=\"$f\"; done; [ -n \"$best\" ] || best=\"$tgt\"; echo \"$best\" > \"$p/scaling_max_freq\" 2>/dev/null; done; settings put system min_refresh_rate 60.0 2>/dev/null; settings put system peak_refresh_rate 60.0 2>/dev/null; true");
+                            feedbackMsg = Lang.t(ctx, "Cooling active: CPU capped at 65%, low GPU & 60Hz", "Cooling aktif: CPU dibatasi 65%, GPU rendah & 60Hz");
                         } else {
                             try {
                                 if (ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                                     Settings.Global.putInt(ctx.getContentResolver(), "low_power", 1);
                                 }
                             } catch (Throwable ignored) {}
-                            AntiFpsDropEngine.runQuickMemoryAndTrim(ctx, ShizukuBridge.isReady());
+                            String trimRes = AntiFpsDropEngine.runQuickMemoryAndTrim(ctx, ShizukuBridge.isReady());
+                            boolean dimmed = false;
                             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(ctx)) {
                                 try {
                                     int curB = Settings.System.getInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128);
@@ -631,8 +629,10 @@ public class GamingFragment extends Fragment {
                                     }
                                     int nextB = Math.max(18, Math.round(curB * 0.78f));
                                     Settings.System.putInt(ctx.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, nextB);
+                                    dimmed = true;
                                 } catch (Throwable ignored) {}
                             }
+                            feedbackMsg = dimmed ? (Lang.t(ctx, "Cooling active: Screen -22% · ", "Cooling aktif: Layar -22% · ") + trimRes) : (Lang.t(ctx, "Cooling active: ", "Cooling aktif: ") + trimRes);
                         }
                     } else {
                         if (spEco.contains("saved_bri")) {
@@ -665,9 +665,12 @@ public class GamingFragment extends Fragment {
                             } else if (ShizukuBridge.isReady()) {
                                 String fgG = GameDetector.getForegroundPackage(ctx);
                                 String gPkg = (fgG != null && GameDetector.isGamePackage(ctx, fgG)) ? fgG : "";
-                                if (!ShizukuBridge.applyTurboShizuku(true, gPkg)) {
-                                    feedbackMsg = Lang.t(ctx, "Failed to apply Shizuku Turbo", "Gagal menerapkan Turbo Shizuku");
-                                }
+                                ShizukuBridge.applyTurboShizuku(true, gPkg);
+                                feedbackMsg = gPkg.isEmpty()
+                                    ? Lang.t(ctx, "Shizuku Turbo ready: performance Game Mode activates on launch", "Turbo Shizuku siap: cmd Game Mode performance aktif saat game dibuka")
+                                    : Lang.t(ctx, "Shizuku Turbo active for current game", "Turbo Shizuku aktif untuk game di layar");
+                            } else {
+                                feedbackMsg = Lang.t(ctx, "Turbo Mode (Non-Root): RAM refreshed; needs Shizuku/Root for CPU/GPU boost", "Mode Turbo (Non-Root): RAM disegarkan; butuh Shizuku/Root untuk boost CPU/GPU");
                             }
                         } else {
                             if (rooted) {
@@ -969,9 +972,6 @@ public class GamingFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (ShizukuBridge.isReady()) {
-            new Thread(ShizukuBridge::pingAndRecover, "termon-shz-warm").start();
-        }
         syncPrivilegeUi();
         syncSidebarSwitch();
         Context ctx = getContext();

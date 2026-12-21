@@ -54,13 +54,17 @@ public final class AgentIntelligenceHarness {
         }
     }
 
-    public static synchronized void clearSessionCache(String sessionId) {
+    public static void clearSessionCache(String sessionId) {
         String prefix = "sess:" + normalizeSessionId(sessionId) + "::";
-        TOOL_CACHE.keySet().removeIf(k -> k != null && k.startsWith(prefix));
+        synchronized (TOOL_CACHE) {
+            TOOL_CACHE.keySet().removeIf(k -> k != null && k.startsWith(prefix));
+        }
     }
 
-    public static synchronized void clearCache() {
-        TOOL_CACHE.clear();
+    public static void clearCache() {
+        synchronized (TOOL_CACHE) {
+            TOOL_CACHE.clear();
+        }
     }
 
     public static void bumpSandboxRevision() {
@@ -290,13 +294,15 @@ public final class AgentIntelligenceHarness {
         long ttl = cacheTtlForCommand(rawCmd);
         if (ttl <= 0L) return null;
         String key = cacheKeyFor(sessionId, rawCmd);
-        CacheEntry entry = TOOL_CACHE.get(key);
-        if (entry == null) return null;
-        if (System.currentTimeMillis() > entry.expiresAt) {
-            TOOL_CACHE.remove(key);
-            return null;
+        synchronized (TOOL_CACHE) {
+            CacheEntry entry = TOOL_CACHE.get(key);
+            if (entry == null) return null;
+            if (System.currentTimeMillis() > entry.expiresAt) {
+                TOOL_CACHE.remove(key);
+                return null;
+            }
+            return "[CACHE HIT]\n" + entry.value;
         }
-        return "[CACHE HIT]\n" + entry.value;
     }
 
     public static synchronized void putCachedResponse(String rawCmd, String response) {
@@ -312,7 +318,9 @@ public final class AgentIntelligenceHarness {
             return;
         }
         String key = cacheKeyFor(sessionId, rawCmd);
-        TOOL_CACHE.put(key, new CacheEntry(response, System.currentTimeMillis() + ttl));
+        synchronized (TOOL_CACHE) {
+            TOOL_CACHE.put(key, new CacheEntry(response, System.currentTimeMillis() + ttl));
+        }
     }
 
     public static String buildRecoveryHint(String rawCmd, String toolOut, File sandboxDir) {

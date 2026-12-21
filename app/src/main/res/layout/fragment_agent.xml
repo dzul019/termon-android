@@ -30,7 +30,7 @@
                 android:padding="9dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_nav_menu"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:contentDescription="@string/cd_open_menu"/>
 
             <LinearLayout
@@ -97,7 +97,7 @@
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_task_progress"
                 app:tint="@color/text"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:contentDescription="@string/cd_task_progress"
                 android:visibility="gone"/>
 
@@ -108,7 +108,7 @@
                 android:padding="9dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_nav_new_chat"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@android:color/transparent"
                 android:contentDescription="@string/cd_new_chat"/>
         </LinearLayout>
 
@@ -179,7 +179,8 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="18dp"
-                            android:orientation="vertical">
+                            android:orientation="vertical"
+                            android:visibility="gone">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -195,7 +196,7 @@
                                     android:layout_weight="1"
                                     android:layout_marginEnd="8dp"
                                     android:orientation="vertical"
-                                    android:background="@drawable/badge_bg"
+                                    android:background="@drawable/bg_ripple_card"
                                     android:padding="12dp"
                                     android:clickable="true"
                                     android:focusable="true">
@@ -235,7 +236,7 @@
                                     android:layout_height="match_parent"
                                     android:layout_weight="1"
                                     android:orientation="vertical"
-                                    android:background="@drawable/badge_bg"
+                                    android:background="@drawable/bg_ripple_card"
                                     android:padding="12dp"
                                     android:clickable="true"
                                     android:focusable="true">
@@ -285,7 +286,7 @@
                                     android:layout_weight="1"
                                     android:layout_marginEnd="8dp"
                                     android:orientation="vertical"
-                                    android:background="@drawable/badge_bg"
+                                    android:background="@drawable/bg_ripple_card"
                                     android:padding="12dp"
                                     android:clickable="true"
                                     android:focusable="true">
@@ -325,7 +326,7 @@
                                     android:layout_height="match_parent"
                                     android:layout_weight="1"
                                     android:orientation="vertical"
-                                    android:background="@drawable/badge_bg"
+                                    android:background="@drawable/bg_ripple_card"
                                     android:padding="12dp"
                                     android:clickable="true"
                                     android:focusable="true">
@@ -383,7 +384,7 @@
                         android:textColor="@color/text"
                         android:textSize="16sp"
                         android:fontFamily="sans-serif-medium"
-                        android:background="@drawable/header_circle_bg"
+                        android:background="@android:color/transparent"
                         android:elevation="4dp"
                         android:visibility="gone"/>
                 </FrameLayout>
@@ -602,7 +603,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginHorizontal="16dp"
                     android:layout_marginBottom="6dp"
-                    android:background="@drawable/badge_bg"
+                    android:background="@drawable/bg_ripple_card"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingHorizontal="12dp"
@@ -632,7 +633,7 @@
                         android:id="@+id/btnExitStudioMode"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:background="@drawable/bg_ripple_pill"
                         android:clickable="true"
                         android:focusable="true"
                         android:paddingHorizontal="8dp"
@@ -703,7 +704,7 @@
                             android:padding="12dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_close_small"
-                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:background="@android:color/transparent"
                             android:contentDescription="@string/cd_remove_attachment"/>
                     </LinearLayout>
                 </LinearLayout>
@@ -750,7 +751,7 @@
                                     android:id="@+id/btnAttach"
                                     android:layout_width="48dp"
                                     android:layout_height="48dp"
-                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:background="@android:color/transparent"
                                     android:src="@drawable/ic_attach"
                                     android:contentDescription="@string/cd_attach_file"
                                     android:padding="11dp"/>
@@ -765,7 +766,7 @@
                                     android:textSize="16sp"
                                     android:fontFamily="sans-serif-medium"
                                     android:textColor="@color/text_secondary"
-                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:background="@android:color/transparent"
                                     android:clickable="true"
                                     android:focusable="true"/>
 
@@ -776,7 +777,7 @@
                                     android:layout_marginStart="1dp"
                                     android:padding="11dp"
                                     android:scaleType="fitCenter"
-                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:background="@android:color/transparent"
                                     android:src="@drawable/ic_ai_tune"
                                     android:contentDescription="@string/cd_ai_tools"/>
 
@@ -787,7 +788,7 @@
                                     android:layout_marginStart="1dp"
                                     android:padding="11dp"
                                     android:scaleType="fitCenter"
-                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:background="@android:color/transparent"
                                     android:src="@drawable/ic_magic_wand"
                                     app:tint="@color/text_secondary"
                                     android:contentDescription="@string/cd_enhance_prompt"/>
@@ -800,7 +801,7 @@
                                     android:layout_marginEnd="6dp"
                                     android:gravity="center"
                                     android:paddingHorizontal="9dp"
-                                    android:background="@drawable/badge_bg"
+                                    android:background="@drawable/bg_ripple_pill"
                                     android:textColor="@color/text"
                                     android:textSize="11sp"
                                     android:fontFamily="sans-serif-medium"
@@ -815,7 +816,7 @@
                             android:layout_width="48dp"
                             android:layout_height="48dp"
                             android:layout_marginEnd="6dp"
-                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:background="@android:color/transparent"
                             android:src="@drawable/ic_mic"
                             android:contentDescription="@string/cd_voice_input"
             android:padding="11dp" />
@@ -986,7 +987,7 @@
                     android:padding="9dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_close_small"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@android:color/transparent"
                     android:contentDescription="@string/cd_close_sidebar"/>
             </LinearLayout>
 
@@ -1060,7 +1061,7 @@
                     android:layout_height="44dp"
                     android:layout_weight="1"
                     android:layout_marginEnd="6dp"
-                    android:background="@drawable/badge_bg"
+                    android:background="@drawable/bg_ripple_pill"
                     android:clickable="true"
                     android:focusable="true"
                     android:ellipsize="end"
@@ -1077,7 +1078,7 @@
                     android:layout_width="0dp"
                     android:layout_height="44dp"
                     android:layout_weight="1"
-                    android:background="@drawable/badge_bg"
+                    android:background="@drawable/bg_ripple_pill"
                     android:clickable="true"
                     android:focusable="true"
                     android:ellipsize="end"
@@ -1180,7 +1181,7 @@
                     android:orientation="horizontal"
                     android:baselineAligned="false"
                     android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground"
+                    android:background="@drawable/bg_ripple_pill"
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="9dp"
                     android:clickable="true"
@@ -1230,7 +1231,7 @@
                     android:orientation="horizontal"
                     android:baselineAligned="false"
                     android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground"
+                    android:background="@drawable/bg_ripple_pill"
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="9dp"
                     android:layout_marginBottom="2dp"
@@ -1285,7 +1286,7 @@
                     android:orientation="horizontal"
                     android:baselineAligned="false"
                     android:gravity="center_vertical"
-                    android:background="?attr/selectableItemBackground"
+                    android:background="@drawable/bg_ripple_pill"
                     android:paddingHorizontal="10dp"
                     android:paddingVertical="8dp"
                     android:layout_marginBottom="4dp"
@@ -1334,7 +1335,7 @@
                         android:textColor="@color/text"
                         android:textSize="12sp"
                         android:fontFamily="sans-serif-medium"
-                        android:background="@drawable/badge_bg"
+                        android:background="@drawable/bg_ripple_pill"
                         android:maxLines="1"
                         android:ellipsize="end"/>
 
@@ -1348,7 +1349,7 @@
                         android:textColor="@color/red"
                         android:textSize="12sp"
                         android:fontFamily="sans-serif-medium"
-                        android:background="@drawable/badge_bg"
+                        android:background="@drawable/bg_ripple_pill"
                         android:maxLines="1"
                         android:ellipsize="end"/>
                 </LinearLayout>

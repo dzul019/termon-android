@@ -63,22 +63,22 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
           APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          cp "$APK" Termon-v1.0.2-release.apk
+          cp "$APK" Termon-v1.0.3-release.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
           if [ -z "$APKSIGNER" ]; then
             echo "ERROR: apksigner not found" >&2
             exit 1
           fi
-          "$APKSIGNER" verify --print-certs Termon-v1.0.2-release.apk
-          sha256sum Termon-v1.0.2-release.apk | tee Termon-v1.0.2-release.apk.sha256
+          "$APKSIGNER" verify --print-certs Termon-v1.0.3-release.apk
+          sha256sum Termon-v1.0.3-release.apk | tee Termon-v1.0.3-release.apk.sha256
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Termon-Release-APK
           path: |
-            Termon-v1.0.2-release.apk
-            Termon-v1.0.2-release.apk.sha256
+            Termon-v1.0.3-release.apk
+            Termon-v1.0.3-release.apk.sha256
           if-no-files-found: error
 
       - name: Clean up Release Keystore

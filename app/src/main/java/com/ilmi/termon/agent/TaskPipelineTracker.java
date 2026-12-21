@@ -226,4 +226,8 @@ public class TaskPipelineTracker {
         long total = runStartMs > 0L ? Math.max(0L, (runEndMs > 0L ? runEndMs : now) - runStartMs) : 0L;
         return new RunSnapshot(hasRun, deepMode, active, filesStudied, filesBuilt, checksPassed, checksFailed, deepToolsUsed, total, out);
     }
+
+    public List<SandboxDiffEngine.FileDiffSummary> getDiffSummaries() {
+        return SandboxDiffEngine.listSummaries();
+    }
 }

@@ -35,7 +35,3 @@
 -keep class com.ilmi.termon.BuildConfig {
     public static final java.lang.String EXPECTED_SIG_HASH;
 }
--keep class moe.shizuku.** { *; }
--keep interface rikka.shizuku.** { *; }
--keep interface moe.shizuku.** { *; }
--keep class * implements android.os.IInterface { *; }

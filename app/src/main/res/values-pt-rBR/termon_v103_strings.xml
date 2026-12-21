@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sentinel_confirm_title">Confirmação Sentinel</string>
+    <string name="sentinel_approve">Aprovar</string>
+    <string name="sentinel_deny">Recusar</string>
+    <string name="sentinel_blocked_label">Bloqueado pelo SentinelPolicy</string>
+    <string name="pipeline_live_diff_title">Diff de Arquivos ao Vivo</string>
+    <string name="pipeline_load_diff">Carregar diff</string>
+    <string name="pipeline_hide_diff">Ocultar diff</string>
+    <string name="pipeline_rollback">Reverter</string>
+    <string name="autonomous_task_title">Termon Modo Tarefa</string>
+    <string name="autonomous_task_stop">Parar</string>
+    <string name="termux_bridge_missing">Termux não está instalado (opcional).</string>
+</resources>

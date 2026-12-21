@@ -738,14 +738,12 @@ public class AgentBrain {
             }
         }
 
-        String nowPrefix = "[Waktu sekarang: " + new SimpleDateFormat("EEEE, dd MMMM yyyy HH:mm z", new Locale("id", "ID")).format(new Date()) + "]\n";
-        String changeLog = runSandbox.getRecentChangeLog();
+        systemPrompt = ToolOutputCompressor.alignStaticPrefix(systemPrompt);
         String sessionMap = runTaskMode ? runSandbox.getSessionMapSummary() : "";
         String dynCtx = (dynamicPromptBlocks.length() > 0 ? (dynamicPromptBlocks.toString().trim() + "\n") : "")
             + (activeFilesBlock.isEmpty() ? "" : (activeFilesBlock.trim() + "\n"))
-            + (sessionMap.isEmpty() ? "" : ("[Memori Kerja & Peta Proyek Sesi]:\n" + sessionMap + "\n"))
-            + (changeLog.isEmpty() ? "" : ("[Riwayat Perubahan File Sesi]:\n" + changeLog + "\n"));
-        String baseUserPrompt = dynCtx + opt.normalizedPrompt + "\n" + nowPrefix.trim();
+            + (sessionMap.isEmpty() ? "" : ("[Memori Kerja & Peta Proyek Sesi]:\n" + sessionMap + "\n"));
+        String baseUserPrompt = dynCtx + opt.normalizedPrompt;
         boolean isDeviceMode = "DEVICE_CTRL".equals(toolCat);
         StringBuilder userTurn = new StringBuilder(baseUserPrompt);
         JSONArray stepHistory = new JSONArray();
@@ -816,7 +814,12 @@ public class AgentBrain {
             );
         }
 
-        int stepBudget = isDeviceMode ? 30 : MAX_AGENT_STEPS;
+        AutonomousTaskRunner taskRunner = new AutonomousTaskRunner();
+        taskRunner.begin();
+        if (runTaskMode && appContext != null) {
+            com.ilmi.termon.service.AutonomousTaskService.startTask(appContext, opt.normalizedPrompt);
+        }
+        int stepBudget = runTaskMode ? Integer.MAX_VALUE : (isDeviceMode ? 30 : MAX_AGENT_STEPS);
         PowerManager.WakeLock wakeLock = null;
         if (isDeviceMode && appContext != null) {
             try {
@@ -912,7 +915,7 @@ public class AgentBrain {
             String promptPayload = userTurn.toString();
             if (isDeviceMode) {
                 if (step > 0 && promptPayload.length() > 6500) {
-                    promptPayload = nowPrefix + "Target Utama: " + opt.normalizedPrompt + "\n" + promptPayload.substring(promptPayload.length() - 5600);
+                    promptPayload = "Target Utama: " + opt.normalizedPrompt + "\n" + promptPayload.substring(promptPayload.length() - 5600);
                 }
                 String curPkg = TermonAccessibilityService.getLastScreenPackage();
                 String appCard = getAppCardForPackage(curPkg);
@@ -1038,7 +1041,9 @@ public class AgentBrain {
                 break;
             }
 
-            if (userTurn.length() > 24000) compressPreviousToolBlocks(userTurn);
+            if (userTurn.length() > 64000) {
+                stepHistory = new JSONArray();
+            }
 
             StringBuilder batchOut = new StringBuilder();
             int batchCount = 0;
@@ -1049,6 +1054,12 @@ public class AgentBrain {
                 String shortStep = formatCompactStep(toolCmd);
                 traceSteps.add(shortStep);
                 if (onStep != null) onStep.accept(shortStep);
+                taskRunner.advancePhase(toolCmd);
+                if (runTaskMode && taskRunner.recordActionAndCheckLoop(toolCmd)) {
+                    finalReply = "Mode Tugas dijeda otomatis oleh loop detector karena perintah yang sama berulang 3x berturut-turut: " + shortStep;
+                    abortedByError = true;
+                    break;
+                }
 
                 if (isDeviceMode) {
                     TermonAccessibilityService.updateAgentPill("AI: " + shortStep);
@@ -1300,7 +1311,7 @@ public class AgentBrain {
             if (abortedByError) break;
             if (isDeviceMode) {
                 userTurn.setLength(0);
-                userTurn.append(nowPrefix).append("Target Utama: ").append(opt.normalizedPrompt).append(batchOut)
+                userTurn.append("Target Utama: ").append(opt.normalizedPrompt).append(batchOut)
                     .append("\nLanjut 1 [[RUN]] lagi atau jawab jika bukti selesai sudah tampak.");
             } else {
                 try {
@@ -1335,6 +1346,9 @@ public class AgentBrain {
             WorkerAI.clearTempOverride();
             if (isDeviceMode) {
                 TermonAccessibilityService.hideAgentPill();
+            }
+            if (runTaskMode && appContext != null) {
+                com.ilmi.termon.service.AutonomousTaskService.stopTask(appContext);
             }
             if (wakeLock != null) {
                 try { if (wakeLock.isHeld()) wakeLock.release(); } catch (Throwable ignored) {}

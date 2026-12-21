@@ -671,7 +671,7 @@ public final class NativeDeepTools {
         if (out == null || out.trim().isEmpty()) {
             return "[ERROR] deep_sys_logcat memerlukan Shizuku atau Root.";
         }
-        if (filter.isEmpty()) return "[EVIDENCE:sys_logcat]\n" + out.trim();
+        if (filter.isEmpty()) return SentinelPolicy.redactSensitiveUrls(CodebaseIntelligence.redactSecrets("[EVIDENCE:sys_logcat]\n" + out.trim()));
         String low = filter.toLowerCase(Locale.US);
         StringBuilder sb = new StringBuilder("[EVIDENCE:sys_logcat] Filter '").append(filter).append("':\n");
         int hits = 0;
@@ -681,7 +681,7 @@ public final class NativeDeepTools {
                 if (++hits >= 35) break;
             }
         }
-        return hits > 0 ? sb.toString().trim() : "[EVIDENCE:sys_logcat] Tidak ada log error cocok untuk '" + filter + "'.";
+        return hits > 0 ? SentinelPolicy.redactSensitiveUrls(CodebaseIntelligence.redactSecrets(sb.toString().trim())) : "[EVIDENCE:sys_logcat] Tidak ada log error cocok untuk '" + filter + "'.";
     }
 
     private static String execCodeAudit(File sandboxDir, String path) {

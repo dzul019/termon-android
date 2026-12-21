@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="termon_acc_desc_v101">Membantu Termon AI membaca layar, menavigasi aplikasi, dan menjalankan otomatisasi perangkat sesuai perintah pengguna.</string>
+    <string name="sentinel_confirm_title">Konfirmasi Sentinel</string>
+    <string name="sentinel_approve">Setuju</string>
+    <string name="sentinel_deny">Tolak</string>
+    <string name="sentinel_blocked_label">Diblokir oleh SentinelPolicy</string>
+    <string name="pipeline_live_diff_title">Perubahan File Langsung</string>
+    <string name="pipeline_load_diff">Muat diff</string>
+    <string name="pipeline_hide_diff">Tutup diff</string>
+    <string name="pipeline_rollback">Rollback</string>
+    <string name="autonomous_task_title">Termon Mode Tugas</string>
+    <string name="autonomous_task_stop">Stop</string>
+    <string name="termux_bridge_missing">Termux belum terpasang (opsional).</string>
 </resources>

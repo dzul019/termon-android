@@ -156,45 +156,54 @@ public class PromptOptimizer {
             JSONArray arr = new JSONArray(rawHistory);
             int total = arr.length();
             if (total == 0) return "";
-            int epochSize = 16;
-            int baseKeep = Math.max(maxTurns, 40);
-            int ceiling = baseKeep + epochSize;
-            int recentStart = 0;
-            if (total > ceiling) {
-                recentStart = ((total - baseKeep) / epochSize) * epochSize;
+            int totalChars = rawHistory.length();
+            int contextBudgetChars = Math.max(48000, maxTurns * 2200);
+            int compactThreshold = (contextBudgetChars * 75) / 100;
+            if (totalChars <= compactThreshold && total <= Math.max(maxTurns, 48)) {
+                return rawHistory;
             }
-            int olderStart = Math.max(0, recentStart - 24);
-
-            JSONArray out = new JSONArray();
-            if (olderStart < recentStart) {
-                StringBuilder compact = new StringBuilder("[Ringkasan percakapan lebih awal]\n");
-                for (int i = olderStart; i < recentStart; i++) {
-                    JSONObject o = arr.optJSONObject(i);
-                    if (o == null) continue;
-                    String role = "assistant".equals(o.optString("role", "user")) ? "AI" : "User";
-                    String content = o.optString("content", "");
-                    content = CODE_BLOCK_PATTERN.matcher(content).replaceAll("[kode]");
-                    content = content.replaceAll("\\s+", " ").trim();
-                    if (content.length() > 900) content = content.substring(0, 900).trim() + "...";
-                    if (!content.isEmpty()) {
-                        compact.append("- ").append(role).append(": ").append(content).append("\n");
-                    }
+            int keepTarget = Math.max(12, total / 2);
+            int recentStart = Math.max(0, total - keepTarget);
+            while (recentStart > 0 && recentStart < total) {
+                JSONObject cand = arr.optJSONObject(recentStart);
+                String role = cand != null ? cand.optString("role", "") : "";
+                boolean hasToolCalls = cand != null && cand.has("tool_calls");
+                if ("user".equals(role) && !hasToolCalls) {
+                    break;
                 }
-                JSONObject summaryItem = new JSONObject();
-                summaryItem.put("role", "user");
-                summaryItem.put("content", compact.toString().trim());
-                out.put(summaryItem);
+                recentStart--;
             }
-
-            for (int i = recentStart; i < total; i++) {
+            if (recentStart <= 1) {
+                return rawHistory;
+            }
+            JSONArray out = new JSONArray();
+            StringBuilder compact = new StringBuilder("[Ringkasan batch percakapan awal]\n");
+            for (int i = 0; i < recentStart; i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
                 String role = o.optString("role", "user");
+                if ("tool".equals(role)) continue;
+                String label = "assistant".equals(role) ? "AI" : "User";
                 String content = o.optString("content", "");
-                JSONObject item = new JSONObject();
-                item.put("role", role);
-                item.put("content", content);
-                out.put(item);
+                content = CODE_BLOCK_PATTERN.matcher(content).replaceAll("[kode]");
+                content = content.replaceAll("\\s+", " ").trim();
+                if (content.length() > 600) content = content.substring(0, 600).trim() + "...";
+                if (!content.isEmpty()) {
+                    compact.append("- ").append(label).append(": ").append(content).append("\n");
+                }
+            }
+            JSONObject summaryItem = new JSONObject();
+            summaryItem.put("role", "user");
+            summaryItem.put("content", compact.toString().trim());
+            out.put(summaryItem);
+            JSONObject ackItem = new JSONObject();
+            ackItem.put("role", "assistant");
+            ackItem.put("content", "Konteks awal dipahami.");
+            out.put(ackItem);
+            for (int i = recentStart; i < total; i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                out.put(o);
             }
             return out.toString();
         } catch (Exception ignored) {

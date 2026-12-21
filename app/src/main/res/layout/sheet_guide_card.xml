@@ -51,7 +51,7 @@
             android:textColor="@color/text_secondary"
             android:textSize="12.5sp"
             android:fontFamily="sans-serif-medium"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:background="@drawable/bg_ripple_pill"
             android:clickable="true"
             android:focusable="true"/>
     </LinearLayout>

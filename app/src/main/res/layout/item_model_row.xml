@@ -20,7 +20,7 @@
         android:layout_width="32dp"
         android:layout_height="32dp"
         android:layout_marginEnd="10dp"
-        android:background="@drawable/badge_bg">
+        android:background="@android:color/transparent">
 
         <ImageView
             android:id="@+id/ivModelIcon"
@@ -67,7 +67,7 @@
         android:layout_marginStart="8dp"
         android:paddingHorizontal="8dp"
         android:paddingVertical="3dp"
-        android:background="@drawable/badge_bg"
+        android:background="@drawable/bg_ripple_pill"
         android:text="@string/action_free"
         android:textColor="@color/text_secondary"
         android:textSize="11sp"

@@ -12,6 +12,7 @@ public class TokenUsageTracker {
     private static final String KEY_SESSION_OUT = "session_out";
     private static final String KEY_TOTAL_COST_MICRO_IDR = "total_cost_micro_idr";
     private static final String KEY_EXACT_COUNT = "exact_api_count";
+    private static final String KEY_CACHE_READ_TOTAL = "cache_read_total";
     private static final double IDR_PER_USD = 16200.0;
     private static final Object LOCK = new Object();
 
@@ -42,6 +43,7 @@ public class TokenUsageTracker {
                 .putLong(KEY_SESSION_OUT, sp.getLong(KEY_SESSION_OUT, 0L) + outTok)
                 .putLong(KEY_TOTAL_COST_MICRO_IDR, sp.getLong(KEY_TOTAL_COST_MICRO_IDR, 0L) + microIdr)
                 .putLong(KEY_EXACT_COUNT, sp.getLong(KEY_EXACT_COUNT, 0L) + 1L)
+                .putLong(KEY_CACHE_READ_TOTAL, sp.getLong(KEY_CACHE_READ_TOTAL, 0L) + cachedRead)
                 .apply();
         }
     }
@@ -106,8 +108,17 @@ public class TokenUsageTracker {
             double estUsd = (tin / 1_000_000.0) * 0.30 + (tout / 1_000_000.0) * 1.20;
             estRp = Math.round(estUsd * IDR_PER_USD);
         }
+        long cacheRead = sp.getLong(KEY_CACHE_READ_TOTAL, 0L);
+        long savedEst = ToolOutputCompressor.getTotalSavedTokensEstimate();
         String prefix = sp.getLong(KEY_EXACT_COUNT, 0L) > 0L ? "Rp" : "~Rp";
-        return formatCount(total) + " tok · " + prefix + String.format(Locale.US, "%,d", estRp);
+        String base = formatCount(total) + " tok · " + prefix + String.format(Locale.US, "%,d", estRp);
+        if (cacheRead > 0L) {
+            base += " · cache " + formatCount(cacheRead);
+        }
+        if (savedEst > 0L) {
+            base += " · hemat " + formatCount(savedEst);
+        }
+        return base;
     }
 
     private static String formatCount(long n) {

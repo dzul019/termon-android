@@ -333,6 +333,7 @@ public class WorkerAI {
     }
 
     public String chatStreamWithSystemAndImage(String systemPrompt, String message, String conversationHistory, String imageBase64, String imageMime, Consumer<String> onDelta) {
+        systemPrompt = com.ilmi.termon.agent.ToolOutputCompressor.alignStaticPrefix(systemPrompt);
         lastPromptTokens = 0;
         lastCompletionTokens = 0;
         lastCacheHitPct = 0;

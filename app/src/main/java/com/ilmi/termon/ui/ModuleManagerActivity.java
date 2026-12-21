@@ -239,7 +239,7 @@ public class ModuleManagerActivity extends AppCompatActivity {
         row.setPadding(0, dp(10), 0, dp(10));
 
         FrameLayout badge = new FrameLayout(this);
-        badge.setBackgroundResource(R.drawable.bg_termon_icon_badge);
+        badge.setBackground(null);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(36), dp(36));
         blp.rightMargin = dp(12);
         badge.setLayoutParams(blp);

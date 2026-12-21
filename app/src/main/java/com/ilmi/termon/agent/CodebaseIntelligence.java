@@ -519,4 +519,124 @@ public final class CodebaseIntelligence {
         }
         return sb.toString().trim();
     }
+
+    public static String symbolRefs(File root, String symbol) {
+        if (root == null || symbol == null || symbol.trim().isEmpty()) {
+            return "Format: symbol_refs <nama_simbol>";
+        }
+        String sym = symbol.trim();
+        DepGraph g = getOrBuildGraph(root);
+        StringBuilder sb = new StringBuilder("[SYMBOL REFS] ").append(sym).append(":\n");
+        int hits = 0;
+        for (String rel : g.files) {
+            File f = new File(root, rel);
+            if (!f.isFile()) continue;
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+                String line;
+                int ln = 0;
+                while ((line = br.readLine()) != null) {
+                    ln++;
+                    if (line.contains(sym)) {
+                        sb.append("  ").append(rel).append(":").append(ln).append("  ").append(line.trim()).append("\n");
+                        if (++hits >= 40) return sb.append("  ... (dipotong 40 hasil)").toString().trim();
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return hits == 0 ? ("Tidak ada referensi untuk '" + sym + "'.") : sb.toString().trim();
+    }
+
+    public static String sandboxDiffSummary() {
+        return SandboxDiffEngine.buildSummaryText();
+    }
+
+    public static String xmlIdCheckAndManifestAudit(File root) {
+        if (root == null || !root.exists()) return "[ERROR] Direktori sandbox tidak valid.";
+        Set<String> declaredIds = new HashSet<>();
+        Set<String> usedIds = new HashSet<>();
+        Pattern declPat = Pattern.compile("@\\+id/([A-Za-z0-9_]+)");
+        Pattern usePat = Pattern.compile("R\\.id\\.([A-Za-z0-9_]+)");
+        int exportedCount = 0;
+        DepGraph g = getOrBuildGraph(root);
+        for (String rel : g.files) {
+            File f = new File(root, rel);
+            if (!f.isFile()) continue;
+            String low = rel.toLowerCase(Locale.US);
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (low.endsWith(".xml")) {
+                        Matcher md = declPat.matcher(line);
+                        while (md.find()) declaredIds.add(md.group(1));
+                        if (low.endsWith("androidmanifest.xml") && line.contains("android:exported=\"true\"")) {
+                            exportedCount++;
+                        }
+                    } else if (low.endsWith(".java") || low.endsWith(".kt")) {
+                        Matcher mu = usePat.matcher(line);
+                        while (mu.find()) usedIds.add(mu.group(1));
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (String id : usedIds) {
+            if (!declaredIds.contains(id)) missing.add(id);
+        }
+        StringBuilder sb = new StringBuilder("[XML ID & MANIFEST AUDIT]\n");
+        sb.append("- ID dideklarasikan: ").append(declaredIds.size()).append("\n");
+        sb.append("- ID dipakai kode: ").append(usedIds.size()).append("\n");
+        sb.append("- Komponen manifest exported=true: ").append(exportedCount).append("\n");
+        if (missing.isEmpty()) {
+            sb.append("- Status ID: OK");
+        } else {
+            sb.append("- ID belum ditemukan di XML: ").append(String.join(", ", missing.subList(0, Math.min(20, missing.size()))));
+        }
+        return sb.toString().trim();
+    }
+
+    public static String deadCodeScan(File root) {
+        DepGraph g = getOrBuildGraph(root);
+        List<String> unreferenced = new ArrayList<>();
+        for (String f : g.files) {
+            String low = f.toLowerCase(Locale.US);
+            if (!low.endsWith(".java") && !low.endsWith(".kt")) continue;
+            Set<String> rev = g.reverse.get(f);
+            if (rev == null || rev.isEmpty()) {
+                unreferenced.add(f);
+            }
+        }
+        if (unreferenced.isEmpty()) return "[DEAD CODE SCAN] Tidak ada file kode yatim terdeteksi.";
+        StringBuilder sb = new StringBuilder("[DEAD CODE SCAN] File tanpa referensi masuk (").append(unreferenced.size()).append("):\n");
+        for (int i = 0; i < Math.min(25, unreferenced.size()); i++) {
+            sb.append("  - ").append(unreferenced.get(i)).append("\n");
+        }
+        return sb.toString().trim();
+    }
+
+    public static String secretScan(File root) {
+        DepGraph g = getOrBuildGraph(root);
+        List<String> findings = new ArrayList<>();
+        Pattern keyPat = Pattern.compile("(?:sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_\\-]{30,})");
+        for (String rel : g.files) {
+            File f = new File(root, rel);
+            if (!f.isFile()) continue;
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+                String line;
+                int ln = 0;
+                while ((line = br.readLine()) != null) {
+                    ln++;
+                    if (keyPat.matcher(line).find()) {
+                        findings.add(rel + ":" + ln);
+                        if (findings.size() >= 20) break;
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            if (findings.size() >= 20) break;
+        }
+        if (findings.isEmpty()) return "[SECRET SCAN] Bersih, tidak ditemukan pola API key / token mentah.";
+        return "[SECRET SCAN] Potensi secret terdeteksi di:\n  - " + String.join("\n  - ", findings);
+    }
 }

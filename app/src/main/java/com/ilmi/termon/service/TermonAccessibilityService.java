@@ -240,7 +240,8 @@ public class TermonAccessibilityService extends AccessibilityService {
 
     private static String redactSensitiveUiText(String input) {
         if (input == null || input.isEmpty()) return "";
-        String out = UI_CARD_PATTERN.matcher(input).replaceAll("[REDACTED]");
+        String out = com.ilmi.termon.agent.SentinelPolicy.redactSensitiveUrls(input);
+        out = UI_CARD_PATTERN.matcher(out).replaceAll("[REDACTED]");
         out = UI_OTP_AFTER_KW.matcher(out).replaceAll("$1$2[REDACTED]");
         out = UI_OTP_BEFORE_KW.matcher(out).replaceAll("[REDACTED]$1$2");
         out = UI_CVV_PATTERN.matcher(out).replaceAll("$1$2[REDACTED]");
@@ -249,6 +250,7 @@ public class TermonAccessibilityService extends AccessibilityService {
 
     public static boolean isSensitiveSystemPackage(String pkg) {
         if (pkg == null || pkg.trim().isEmpty()) return false;
+        if (com.ilmi.termon.agent.SentinelPolicy.isSensitivePackageBlocked(pkg)) return true;
         String low = pkg.trim().toLowerCase(Locale.ROOT);
         if (SENSITIVE_BANK_SEGMENT_PAT.matcher(low).find()) return true;
         for (String prefix : SENSITIVE_BANK_PREFIXES) {
@@ -331,6 +333,7 @@ public class TermonAccessibilityService extends AccessibilityService {
     }
 
     private static boolean isActionBlocked() {
+        if (com.ilmi.termon.agent.SentinelPolicy.isEmergencyStopActive()) return true;
         return isScreenSensitive(instanceRef.get());
     }
 

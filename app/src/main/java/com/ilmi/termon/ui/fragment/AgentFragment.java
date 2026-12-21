@@ -523,9 +523,46 @@ public class AgentFragment extends Fragment {
         });
     }
 
+    private androidx.appcompat.app.AlertDialog activeSentinelDialog;
+
+    private final com.ilmi.termon.agent.SentinelPolicy.ConfirmationHandler sentinelHandler = new com.ilmi.termon.agent.SentinelPolicy.ConfirmationHandler() {
+        @Override
+        public boolean isUiActive() {
+            return isAdded() && getActivity() != null && !getActivity().isFinishing() && !getActivity().isDestroyed();
+        }
+
+        @Override
+        public void requestConfirmation(com.ilmi.termon.agent.SentinelPolicy.Tier tier, String commandName, String summary, com.ilmi.termon.agent.SentinelPolicy.ConfirmationCallback callback) {
+            Context c = getContext();
+            if (c == null || !isUiActive()) {
+                callback.onResult(false);
+                return;
+            }
+            final java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean(false);
+            androidx.appcompat.app.AlertDialog dlg = new androidx.appcompat.app.AlertDialog.Builder(c)
+                .setTitle(c.getString(R.string.sentinel_confirm_title) + " (" + commandName + ")")
+                .setMessage(summary)
+                .setCancelable(false)
+                .setPositiveButton(c.getString(R.string.sentinel_approve), (d, w) -> {
+                    if (answered.compareAndSet(false, true)) callback.onResult(true);
+                })
+                .setNegativeButton(c.getString(R.string.sentinel_deny), (d, w) -> {
+                    if (answered.compareAndSet(false, true)) callback.onResult(false);
+                })
+                .setOnDismissListener(d -> {
+                    if (activeSentinelDialog == d) activeSentinelDialog = null;
+                    if (answered.compareAndSet(false, true)) callback.onResult(false);
+                })
+                .create();
+            activeSentinelDialog = dlg;
+            dlg.show();
+        }
+    };
+
     @Override
     public void onResume() {
         super.onResume();
+        com.ilmi.termon.agent.SentinelPolicy.setConfirmationHandler(sentinelHandler);
         if (getContext() != null) AIConfig.load(getContext());
         refreshModelPill();
         reloadSidebarSessions();
@@ -3840,6 +3877,11 @@ public class AgentFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        com.ilmi.termon.agent.SentinelPolicy.clearConfirmationHandler(sentinelHandler);
+        if (activeSentinelDialog != null) {
+            try { activeSentinelDialog.dismiss(); } catch (Throwable ignored) {}
+            activeSentinelDialog = null;
+        }
         streamCancelled = true;
         activeRequestSeq.incrementAndGet();
         activeStreamTick = null;
@@ -3909,23 +3951,12 @@ public class AgentFragment extends Fragment {
     }
 
     private void enterStudioMode(String modeKey, String label, String hintText, int bgTint, int accentColor) {
-        activeStudioKey = modeKey != null ? modeKey : "";
-        AgentBrain.ACTIVE_STUDIO_MODE = activeStudioKey;
-        if (welcomeContainer != null) welcomeContainer.setVisibility(View.GONE);
-        if (chatList != null) chatList.setVisibility(View.VISIBLE);
+        activeStudioKey = "";
+        AgentBrain.ACTIVE_STUDIO_MODE = "";
+        if (studioModeBanner != null) studioModeBanner.setVisibility(View.GONE);
         if (chatInput != null) {
-            chatInput.setHint(hintText);
+            if (hintText != null && !hintText.isEmpty()) chatInput.setHint(hintText);
             chatInput.requestFocus();
-        }
-        if (chipActiveMode != null) chipActiveMode.setVisibility(View.GONE);
-        if (studioModeBanner != null) {
-            studioModeBanner.setVisibility(View.VISIBLE);
-            Context ctx = getContext();
-            if (tvStudioModeLabel != null) {
-                tvStudioModeLabel.setText(label);
-                int resolvedAccent = ctx != null ? ContextCompat.getColor(ctx, accentColor) : accentColor;
-                tvStudioModeLabel.setTextColor(resolvedAccent);
-            }
         }
     }
 
@@ -4128,6 +4159,111 @@ public class AgentFragment extends Fragment {
                 card.addView(evTv);
             }
             list.addView(card);
+        }
+
+        java.util.List<com.ilmi.termon.agent.SandboxDiffEngine.FileDiffSummary> diffs = com.ilmi.termon.agent.SandboxDiffEngine.listSummaries();
+        if (!diffs.isEmpty()) {
+            TextView diffHeader = new TextView(ctx);
+            diffHeader.setText(ctx.getString(R.string.pipeline_live_diff_title) + " (" + diffs.size() + ")");
+            diffHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            diffHeader.setTypeface(null, Typeface.BOLD);
+            diffHeader.setTextColor(ContextCompat.getColor(ctx, R.color.text));
+            diffHeader.setPadding(0, Math.round(8 * d), 0, Math.round(6 * d));
+            list.addView(diffHeader);
+
+            for (com.ilmi.termon.agent.SandboxDiffEngine.FileDiffSummary df : diffs) {
+                LinearLayout dCard = new LinearLayout(ctx);
+                dCard.setOrientation(LinearLayout.VERTICAL);
+                android.graphics.drawable.GradientDrawable dbg = new android.graphics.drawable.GradientDrawable();
+                dbg.setCornerRadius(12f * d);
+                dbg.setColor(ContextCompat.getColor(ctx, R.color.card));
+                dbg.setStroke(Math.round(1 * d), ContextCompat.getColor(ctx, R.color.stroke));
+                dCard.setBackground(dbg);
+                dCard.setPadding(Math.round(12 * d), Math.round(10 * d), Math.round(12 * d), Math.round(10 * d));
+                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                dlp.bottomMargin = Math.round(8 * d);
+                dCard.setLayoutParams(dlp);
+
+                LinearLayout dTop = new LinearLayout(ctx);
+                dTop.setOrientation(LinearLayout.HORIZONTAL);
+                dTop.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+                TextView pathTv = new TextView(ctx);
+                pathTv.setText(df.relPath);
+                pathTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+                pathTv.setTypeface(null, Typeface.BOLD);
+                pathTv.setTextColor(ContextCompat.getColor(ctx, R.color.text));
+                pathTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                dTop.addView(pathTv);
+
+                TextView statTv = new TextView(ctx);
+                statTv.setFontFeatureSettings("tnum");
+                statTv.setText("+" + df.addedLines + " -" + df.removedLines);
+                statTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                statTv.setTextColor(0xFF10B981);
+                dTop.addView(statTv);
+                dCard.addView(dTop);
+
+                final TextView diffBody = new TextView(ctx);
+                diffBody.setVisibility(View.GONE);
+                diffBody.setTypeface(Typeface.MONOSPACE);
+                diffBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+                diffBody.setPadding(Math.round(6 * d), Math.round(6 * d), Math.round(6 * d), Math.round(6 * d));
+
+                LinearLayout btnRow = new LinearLayout(ctx);
+                btnRow.setOrientation(LinearLayout.HORIZONTAL);
+                btnRow.setPadding(0, Math.round(6 * d), 0, 0);
+
+                TextView loadBtn = new TextView(ctx);
+                loadBtn.setText(ctx.getString(R.string.pipeline_load_diff));
+                loadBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                loadBtn.setTypeface(null, Typeface.BOLD);
+                loadBtn.setTextColor(ContextCompat.getColor(ctx, R.color.accent));
+                loadBtn.setPadding(0, Math.round(4 * d), Math.round(16 * d), Math.round(4 * d));
+                loadBtn.setOnClickListener(v -> {
+                    if (diffBody.getVisibility() == View.VISIBLE) {
+                        diffBody.setVisibility(View.GONE);
+                        loadBtn.setText(ctx.getString(R.string.pipeline_load_diff));
+                    } else {
+                        String raw = com.ilmi.termon.agent.SandboxDiffEngine.loadUnifiedDiff(df.relPath);
+                        android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder();
+                        String[] lines = raw.split("\\r?\\n");
+                        for (int i = 0; i < lines.length; i++) {
+                            String ln = lines[i];
+                            int stIdx = ssb.length();
+                            ssb.append(ln).append("\n");
+                            if (ln.startsWith("+") && !ln.startsWith("+++")) {
+                                ssb.setSpan(new android.text.style.ForegroundColorSpan(0xFF10B981), stIdx, ssb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            } else if (ln.startsWith("-") && !ln.startsWith("---")) {
+                                ssb.setSpan(new android.text.style.ForegroundColorSpan(0xFFF43F5E), stIdx, ssb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            }
+                        }
+                        diffBody.setText(ssb);
+                        diffBody.setVisibility(View.VISIBLE);
+                        loadBtn.setText(ctx.getString(R.string.pipeline_hide_diff));
+                    }
+                });
+                btnRow.addView(loadBtn);
+
+                TextView rbBtn = new TextView(ctx);
+                rbBtn.setText(ctx.getString(R.string.pipeline_rollback));
+                rbBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                rbBtn.setTypeface(null, Typeface.BOLD);
+                rbBtn.setTextColor(0xFFF43F5E);
+                rbBtn.setPadding(Math.round(8 * d), Math.round(4 * d), Math.round(8 * d), Math.round(4 * d));
+                rbBtn.setOnClickListener(v -> {
+                    java.io.File sbDir = new com.ilmi.termon.agent.AISandboxTerminal(ctx, currentSessionId).getSandboxDir();
+                    String res = com.ilmi.termon.agent.SandboxDiffEngine.rollback(sbDir, df.relPath);
+                    Toast.makeText(ctx, res, Toast.LENGTH_SHORT).show();
+                    sheet.dismiss();
+                });
+                btnRow.addView(rbBtn);
+
+                dCard.addView(btnRow);
+                dCard.addView(diffBody);
+                list.addView(dCard);
+            }
         }
 
         sv.addView(list);

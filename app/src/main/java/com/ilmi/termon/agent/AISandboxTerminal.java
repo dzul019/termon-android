@@ -385,7 +385,12 @@ public class AISandboxTerminal {
 
     public String execute(String rawCommand) {
         if (rawCommand == null || rawCommand.trim().isEmpty()) return "";
-        String cmd = rawCommand.trim();
+        String rawTrim = rawCommand.trim();
+        SentinelPolicy.Decision sentinelDecision = SafetyGuard.getInstance().validateCommand(rawTrim);
+        if (!sentinelDecision.allowed) {
+            return "[SENTINEL BLOCKED] " + sentinelDecision.reason;
+        }
+        String cmd = CredentialProxy.injectForExecution(rawTrim);
         String low = cmd.toLowerCase();
 
         if ("skills".equals(low)) {
@@ -425,6 +430,27 @@ public class AISandboxTerminal {
         }
         if ("code_hubs".equals(low)) {
             return CodebaseIntelligence.getCentralHubsSummary(getSandboxDir(), 10);
+        }
+        if (low.startsWith("read_raw_output ")) {
+            return ToolOutputCompressor.readRawOutput(cmd.substring(16).trim());
+        }
+        if (low.startsWith("symbol_refs ")) {
+            return CodebaseIntelligence.symbolRefs(getSandboxDir(), unquote(cmd.substring(12)));
+        }
+        if ("sandbox_diff".equals(low)) {
+            return CodebaseIntelligence.sandboxDiffSummary();
+        }
+        if ("xml_id_check".equals(low) || "manifest_audit".equals(low)) {
+            return CodebaseIntelligence.xmlIdCheckAndManifestAudit(getSandboxDir());
+        }
+        if ("dead_code_scan".equals(low)) {
+            return CodebaseIntelligence.deadCodeScan(getSandboxDir());
+        }
+        if ("secret_scan".equals(low)) {
+            return CodebaseIntelligence.secretScan(getSandboxDir());
+        }
+        if (low.startsWith("termux_run ")) {
+            return TermuxBridge.runCommand(appContext, cmd.substring(11).trim(), true);
         }
         if (low.startsWith("rollback ")) {
             return rollbackFileCommand(unquote(cmd.substring(9)));

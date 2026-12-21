@@ -23,7 +23,7 @@
             <FrameLayout
                 android:layout_width="48dp"
                 android:layout_height="48dp"
-                android:background="@drawable/header_circle_bg">
+                android:background="@android:color/transparent">
 
                 <ImageView
                     android:id="@+id/obIcon"

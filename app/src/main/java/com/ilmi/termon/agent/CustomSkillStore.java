@@ -100,7 +100,7 @@ public class CustomSkillStore {
     }
 
     public static void save(Context ctx, String rawTag, String title, String instruction) {
-        saveWithAudit(ctx, rawTag, title, instruction, true);
+        saveWithAudit(ctx, rawTag, title, instruction, false);
     }
 
     public static synchronized SaveResult saveWithAudit(Context ctx, String rawTag, String title, String instruction, boolean allowWarnings) {
@@ -113,6 +113,7 @@ public class CustomSkillStore {
         SkillSecurityScanner.ScanResult scan = SkillSecurityScanner.scan(tag + " " + safeTitle, instruction);
         if (scan.isBlocked()) {
             com.ilmi.termon.Logger.add("[CustomSkillStore] Blocked CRITICAL custom skill: " + tag + " (" + scan.toCompactSummary() + ")");
+            AgentAuditLog.record("SKILL_SCAN", "skill_save " + tag, "BLOCKED", scan.toCompactSummary());
             return new SaveResult(false, false, scan);
         }
         if (scan.hasWarning() && !allowWarnings) {

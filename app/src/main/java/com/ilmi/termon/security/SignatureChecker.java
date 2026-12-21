@@ -85,24 +85,15 @@ public class SignatureChecker {
             }
 
             if (activeSignature != null) {
-                byte[] digest = calculateDigest(activeSignature.toByteArray());
-                String signatureB64 = digest != null ? Base64.encodeToString(digest, Base64.NO_WRAP) : "";
-                String signatureHex = digest != null ? toHexLower(digest) : "";
-                String normalizedExpectedHex = expectedHash.replace(":", "").toLowerCase(java.util.Locale.US);
-                boolean matchedB64 = !signatureB64.isEmpty()
+                String signatureHash = calculateHash(activeSignature.toByteArray());
+                boolean matched = !signatureHash.isEmpty()
                     && MessageDigest.isEqual(
-                        signatureB64.getBytes(StandardCharsets.UTF_8),
+                        signatureHash.getBytes(StandardCharsets.UTF_8),
                         expectedHash.getBytes(StandardCharsets.UTF_8)
                     );
-                boolean matchedHex = !signatureHex.isEmpty()
-                    && MessageDigest.isEqual(
-                        signatureHex.getBytes(StandardCharsets.UTF_8),
-                        normalizedExpectedHex.getBytes(StandardCharsets.UTF_8)
-                    );
-                boolean matched = matchedB64 || matchedHex;
                 isValid = matched;
                 if (!matched) {
-                    Logger.add("Signature MISMATCH! Expected=" + expectedHash + " Actual=" + signatureB64);
+                    Logger.add("Signature MISMATCH! Expected=" + expectedHash + " Actual=" + signatureHash);
                 }
                 verified = true;
                 return isValid;
@@ -115,24 +106,14 @@ public class SignatureChecker {
         return false;
     }
 
-    private static byte[] calculateDigest(byte[] data) {
+    private static String calculateHash(byte[] data) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            return md.digest(data);
+            byte[] hash = md.digest(data);
+            return Base64.encodeToString(hash, Base64.NO_WRAP);
         } catch (NoSuchAlgorithmException e) {
-            return null;
+            return "";
         }
-    }
-
-    private static String toHexLower(byte[] bytes) {
-        char[] hex = "0123456789abcdef".toCharArray();
-        char[] out = new char[bytes.length * 2];
-        for (int i = 0; i < bytes.length; i++) {
-            int v = bytes[i] & 0xFF;
-            out[i * 2] = hex[v >>> 4];
-            out[i * 2 + 1] = hex[v & 0x0F];
-        }
-        return new String(out);
     }
 
     public static boolean isAppValid() {

@@ -111,7 +111,8 @@ public class TermonNotificationListener extends NotificationListenerService {
 
     private static String redactSensitiveText(String input) {
         if (input == null || input.isEmpty()) return "";
-        String out = CARD_PATTERN.matcher(input).replaceAll("[REDACTED]");
+        String out = com.ilmi.termon.agent.SentinelPolicy.redactSensitiveUrls(input);
+        out = CARD_PATTERN.matcher(out).replaceAll("[REDACTED]");
         out = OTP_AFTER_KW.matcher(out).replaceAll("$1$2[REDACTED]");
         out = OTP_BEFORE_KW.matcher(out).replaceAll("[REDACTED]$1$2");
         out = CVV_PATTERN.matcher(out).replaceAll("$1$2[REDACTED]");

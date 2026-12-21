@@ -367,7 +367,7 @@
                             <FrameLayout
                                 android:layout_width="32dp"
                                 android:layout_height="32dp"
-                                android:background="@drawable/bg_termon_icon_badge">
+                                android:background="@android:color/transparent">
                                 <ImageView
                                     android:layout_width="16dp"
                                     android:layout_height="16dp"
@@ -494,7 +494,7 @@
                             <FrameLayout
                                 android:layout_width="32dp"
                                 android:layout_height="32dp"
-                                android:background="@drawable/bg_termon_icon_badge">
+                                android:background="@android:color/transparent">
                                 <ImageView
                                     android:layout_width="16dp"
                                     android:layout_height="16dp"

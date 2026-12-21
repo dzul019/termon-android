@@ -39,7 +39,7 @@
                 <FrameLayout
                     android:layout_width="36dp"
                     android:layout_height="36dp"
-                    android:background="@drawable/bg_termon_icon_badge">
+                    android:background="@android:color/transparent">
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
@@ -331,7 +331,7 @@
                         android:layout_width="36dp"
                         android:layout_height="36dp"
                         android:layout_marginEnd="12dp"
-                        android:background="@drawable/bg_termon_icon_badge">
+                        android:background="@android:color/transparent">
                         <ImageView
                             android:layout_width="18dp"
                             android:layout_height="18dp"
@@ -398,7 +398,7 @@
                         android:layout_width="36dp"
                         android:layout_height="36dp"
                         android:layout_marginEnd="12dp"
-                        android:background="@drawable/bg_termon_icon_badge">
+                        android:background="@android:color/transparent">
                         <ImageView
                             android:layout_width="18dp"
                             android:layout_height="18dp"
@@ -483,7 +483,7 @@
                         android:layout_width="36dp"
                         android:layout_height="36dp"
                         android:layout_marginEnd="12dp"
-                        android:background="@drawable/bg_termon_icon_badge">
+                        android:background="@android:color/transparent">
                         <ImageView
                             android:layout_width="18dp"
                             android:layout_height="18dp"
@@ -549,7 +549,7 @@
                         android:layout_width="36dp"
                         android:layout_height="36dp"
                         android:layout_marginEnd="12dp"
-                        android:background="@drawable/bg_termon_icon_badge">
+                        android:background="@android:color/transparent">
                         <ImageView
                             android:layout_width="18dp"
                             android:layout_height="18dp"
@@ -657,7 +657,7 @@
                         android:layout_width="36dp"
                         android:layout_height="36dp"
                         android:layout_marginEnd="12dp"
-                        android:background="@drawable/bg_termon_icon_badge">
+                        android:background="@android:color/transparent">
                         <ImageView
                             android:layout_width="18dp"
                             android:layout_height="18dp"
@@ -783,7 +783,7 @@
                         android:layout_width="36dp"
                         android:layout_height="36dp"
                         android:layout_marginEnd="12dp"
-                        android:background="@drawable/bg_termon_icon_badge">
+                        android:background="@android:color/transparent">
                         <ImageView
                             android:layout_width="18dp"
                             android:layout_height="18dp"
@@ -944,7 +944,7 @@
                     <FrameLayout
                         android:layout_width="36dp"
                         android:layout_height="36dp"
-                        android:background="@drawable/bg_termon_icon_badge">
+                        android:background="@android:color/transparent">
                         <ImageView
                             android:layout_width="18dp"
                             android:layout_height="18dp"
@@ -1022,7 +1022,7 @@
                     <FrameLayout
                         android:layout_width="36dp"
                         android:layout_height="36dp"
-                        android:background="@drawable/bg_termon_icon_badge">
+                        android:background="@android:color/transparent">
                         <ImageView
                             android:layout_width="18dp"
                             android:layout_height="18dp"
@@ -1092,7 +1092,7 @@
                 <FrameLayout
                     android:layout_width="36dp"
                     android:layout_height="36dp"
-                    android:background="@drawable/bg_termon_icon_badge">
+                    android:background="@android:color/transparent">
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"

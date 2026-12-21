@@ -25,10 +25,23 @@ public class SafetyGuard {
         return instance;
     }
 
+    public synchronized SentinelPolicy.Decision validateCommand(String rawCommand) {
+        if (emergencyStop) {
+            AgentAuditLog.record("EMERGENCY", SentinelPolicy.extractCommandName(rawCommand), "DENIED", "Emergency stop aktif");
+            return new SentinelPolicy.Decision(false, SentinelPolicy.Tier.BLOCKED, SentinelPolicy.extractCommandName(rawCommand), "Emergency stop aktif.");
+        }
+        return SentinelPolicy.evaluateAndConfirm(rawCommand);
+    }
+
+    public SentinelPolicy.Tier checkCommandTier(String rawCommand) {
+        return SentinelPolicy.classifyCommand(rawCommand);
+    }
+
     public synchronized boolean validateAction(Action action) {
         if (action == null) return false;
         if (emergencyStop) {
             Logger.add("[SafetyGuard] Emergency stop active, blocking all actions");
+            AgentAuditLog.record("EMERGENCY", action.type != null ? action.type.name() : "UNKNOWN", "DENIED", "Emergency stop aktif");
             return false;
         }
 
@@ -108,6 +121,7 @@ public class SafetyGuard {
     public synchronized void triggerEmergencyStop() {
         emergencyStop = true;
         Logger.add("[SafetyGuard] EMERGENCY STOP triggered");
+        AgentAuditLog.record("EMERGENCY", "emergency_stop", "TRIGGERED", "Semua aksi diblokir");
     }
 
     public synchronized void clearEmergencyStop() {
@@ -115,6 +129,7 @@ public class SafetyGuard {
         actionCount = 0;
         windowStart = System.currentTimeMillis();
         Logger.add("[SafetyGuard] Emergency stop cleared");
+        AgentAuditLog.record("EMERGENCY", "emergency_stop", "CLEARED", "Emergency stop dilepas");
     }
 
     public synchronized boolean isEmergencyStop() {

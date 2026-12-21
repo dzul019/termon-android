@@ -190,7 +190,18 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.Holder> {
             if (holder.userRow != null) holder.userRow.setVisibility(View.GONE);
             holder.chatText.setVisibility(View.GONE);
             holder.aiRow.setVisibility(View.GONE);
+            boolean wasHidden = holder.typingIndicator.getVisibility() != View.VISIBLE;
             holder.typingIndicator.setVisibility(View.VISIBLE);
+            if (wasHidden && AnimationHelper.animationsEnabled()) {
+                holder.typingIndicator.setAlpha(0f);
+                holder.typingIndicator.setTranslationY(8f * ctx.getResources().getDisplayMetrics().density);
+                holder.typingIndicator.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(200L)
+                    .setInterpolator(EASE_OUT)
+                    .start();
+            }
 
             if (holder.typingLabel != null) {
                 String disp = shortenStepLabel(typingText);
@@ -341,18 +352,32 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.Holder> {
             if (position > lastAnimatedPos) {
                 lastAnimatedPos = position;
                 if (AnimationHelper.animationsEnabled()) {
+                    float dens = ctx.getResources().getDisplayMetrics().density;
                     holder.itemView.setAlpha(0f);
-                    holder.itemView.setScaleX(0.988f);
-                    holder.itemView.setScaleY(0.988f);
-                    holder.itemView.setTranslationY(12f * ctx.getResources().getDisplayMetrics().density);
+                    holder.itemView.setScaleX(0.992f);
+                    holder.itemView.setScaleY(0.992f);
+                    holder.itemView.setTranslationY(10f * dens);
                     holder.itemView.animate()
                         .alpha(1f)
                         .scaleX(1f)
                         .scaleY(1f)
                         .translationY(0f)
-                        .setDuration(220L)
+                        .setDuration(240L)
                         .setInterpolator(EASE_OUT)
                         .start();
+                    if (holder.btnCopyAi != null && holder.btnCopyAi.getParent() instanceof View) {
+                        View actionRow = (View) holder.btnCopyAi.getParent();
+                        actionRow.animate().cancel();
+                        actionRow.setAlpha(0f);
+                        actionRow.setTranslationY(4f * dens);
+                        actionRow.animate()
+                            .alpha(1f)
+                            .translationY(0f)
+                            .setStartDelay(90L)
+                            .setDuration(200L)
+                            .setInterpolator(EASE_OUT)
+                            .start();
+                    }
                 }
             }
 
@@ -966,7 +991,9 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.Holder> {
             close.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
             close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
             close.setPadding(Math.round(10 * d), Math.round(6 * d), Math.round(10 * d), Math.round(6 * d));
-            close.setBackgroundResource(R.drawable.badge_bg);
+            android.util.TypedValue outTv = new android.util.TypedValue();
+            ctx.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, outTv, true);
+            close.setBackgroundResource(outTv.resourceId);
             close.setOnClickListener(v -> sheet.dismiss());
             bar.addView(title);
             bar.addView(close);
@@ -1734,6 +1761,7 @@ public class ChatAdapter extends RecyclerView.Adapter<ChatAdapter.Holder> {
             AnimationHelper.attachPressScale(btnShareAi);
             AnimationHelper.attachPressScale(btnRegenAi);
             AnimationHelper.attachPressScale(btnSpeakAi);
+            AnimationHelper.attachPressScale(btnDeleteAi);
             AnimationHelper.attachPressScale(btnSaveAiFile);
             AnimationHelper.attachPressScale(btnShareAiFile);
             aiRow = itemView.findViewById(R.id.aiRow);

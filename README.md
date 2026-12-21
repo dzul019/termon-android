@@ -1,7 +1,6 @@
 <div align="center">
-  <img src="https://raw.githubusercontent.com/dzul019/termon-android/main/assets/termon-logo.png" alt="Logo Termon" width="138" />
-  <h1>Termon</h1>
-    <img src="https://img.shields.io/badge/Status-Active%20Revival-f59e0b?style=flat-square" alt="Status Pengembangan" />
+  <img src="assets/termon-logo.png" alt="Logo Termon" width="116" height="116" />
+  <h1>Termon Source</h1>
   <p><strong>Kode sumber lengkap Termon: utilitas performa Android, Game Space, keamanan perangkat, dan AI Agent lokal berbasis BYOK.</strong></p>
   <p>
     <img src="https://img.shields.io/badge/Android-8.0%2B-18181b?style=flat-square" alt="Android 8+" />
@@ -10,9 +9,6 @@
     <a href="https://sociabuzz.com/dzul019/tribe"><img src="https://img.shields.io/badge/Dukung%20via-SociaBuzz%20(QRIS%20%26%20Global)-16a34a?style=flat-square" alt="Dukung Termon" /></a>
   </p>
 </div>
-
-> [!NOTE]
-> **Status Pengembangan:** Proyek ini sempat ditinggalkan selama **8 bulan** dan baru kembali dikerjakan secara aktif dalam **6 bulan** terakhir. Meskipun sudah melalui berbagai tahap audit dan perbaikan, kemungkinan masih terdapat bug di beberapa perangkat atau skenario tertentu. Jika menemukan masalah, silakan laporkan lewat tab **Issues**.
 
 Repositori ini berisi seluruh kode sumber aplikasi Android **Termon** (`com.ilmi.termon`) yang dibangun dengan Java/XML, AIDL Shizuku, dan modul native C/C++ (JNI/NDK). Arsitektur dirancang ringan agar tetap stabil di perangkat RAM 3 GB sekaligus skalabel untuk perangkat Non-Root, Shizuku, dan Root.
 
@@ -35,6 +31,7 @@ Seluruh izin di bawah ini sesuai dengan deklarasi aktual di `app/src/main/Androi
 | `WRITE_SETTINGS`, `ACCESS_NOTIFICATION_POLICY`, `MODIFY_AUDIO_SETTINGS`, `VIBRATE`, `SET_ALARM` | Pengaturan kecerahan, mode DND, audio EQ Game Space, umpan balik haptik, dan pengingat | Opt-in untuk izin sistem khusus |
 | `RECORD_AUDIO`, `FOREGROUND_SERVICE_MICROPHONE` | Input suara/voice note AI dan audio saat perekaman layar | Opt-in saat fitur suara/rekam dipakai |
 | `FOREGROUND_SERVICE_MEDIA_PROJECTION` | Perekaman layar dan tangkapan layar untuk Vision AI | Opt-in per sesi via dialog sistem |
+| `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion 28`) | Menyimpan rekaman layar ke penyimpanan eksternal pada Android 9 (API 28) ke bawah | Hanya diminta di Android 9 ke bawah saat merekam layar |
 | `BIND_ACCESSIBILITY_SERVICE` (`TermonAccessibilityService`) | Membaca struktur UI dan menjalankan aksi layar untuk AI Agent | Opt-in (nonaktif secara default) |
 | `BIND_NOTIFICATION_LISTENER_SERVICE` (`TermonNotificationListener`) | Membaca notifikasi masuk untuk konteks dan ringkasan AI | Opt-in (nonaktif secara default) |
 | Shizuku (`ShizukuProvider`) & Root (`su`) | Mode akses lanjutan untuk jendela melayang VirtualDisplay, kontrol governor/thermal, dan bypass charging | Opt-in (nonaktif secara default; mode Non-Root tetap berjalan penuh) |
@@ -59,7 +56,7 @@ Seluruh izin di bawah ini sesuai dengan deklarasi aktual di `app/src/main/Androi
 - `ChatSessionStore.java`: Penyimpanan riwayat sesi obrolan terkompresi GZIP dengan penulisan atomik aman, kunci konkurensi, dan batas ukuran konten/trace.
 - `CortexMemory.java` & `SmartMemory.java`: Memori jangka panjang & pendek lintas sesi untuk menyimpan fakta penting pengguna secara otomatis.
 - `TokenUsageTracker.java` & `RateLimiter.java`: Pencatat pemakaian token (termasuk cache read/create) dan pembatas laju permintaan API yang thread-safe.
-- `BotController.java`, `ContextManager.java`, `EventBus.java`, `GoalManager.java`, `SubTaskEngine.java`, `TaskPipelineTracker.java`: Pengendali bot lokal, manajemen konteks/tujuan bertahap, pelacakan pipeline tugas, dan bus event internal.
+- `BotController.java`, `TaskPipelineTracker.java`: Pengendali bot lokal dan pelacakan pipeline tugas bertahap.
 
 ### 3. AI Client, Konfigurasi & Suara (`com.ilmi.termon.ai` & `com.ilmi.termon.config`)
 - `WorkerAI.java`: Klien HTTP/SSE multi-provider (Gemini, OpenAI, Claude, Groq, OpenRouter, DeepSeek, Custom) dengan dukungan prompt caching (`cache_control` / `prompt_cache_key`), manajemen koneksi paralel, retry `Retry-After` + backoff + jitter, dan isolasi override untuk Model Pendamping.
@@ -98,12 +95,28 @@ Seluruh izin di bawah ini sesuai dengan deklarasi aktual di `app/src/main/Androi
 
 ### 8. Native C/C++ & AIDL (`app/src/main/native` & `app/src/main/aidl`)
 - `native-lib.cpp` & `CMakeLists.txt`: Titik masuk JNI dan konfigurasi kompilasi CMake untuk ABI `arm64-v8a` dan `armeabi-v7a`.
-- `root/`: `thermal_native.cpp`, `gpu_native.cpp`, `sysman.cpp`, `sysman_extended.cpp`, `sysopt.cpp`, `process_profiler.cpp`, `shell_bridge.cpp`, `agent_bridge.cpp`, `uinput_engine.cpp`, `security_scanner.cpp`, `encrypt.cpp`, `root_daemon.cpp`.
+- `root/`: `thermal_native.cpp`, `gpu_native.cpp`, `sysman.cpp`, `sysman_extended.cpp`, `process_profiler.cpp`, `shell_bridge.cpp`, `agent_bridge.cpp`, `uinput_engine.cpp`, `security_scanner.cpp`, `encrypt.cpp`.
 - `anti/`: `integrity.cpp` (pemeriksaan integritas lokal opsional untuk APK dan pustaka native; stub anti-debug, anti-Frida, anti-hook, anti-ptrace, dan self-destruct telah dihapus sepenuhnya demi auditabilitas open-source).
 - `daemon/thermald_daemon.c`: Daemon pemantau suhu ringan berbasis C.
-- `aidl/`: Kontrak IPC `IShellUserService` untuk integrasi Shizuku tanpa root.
+- `aidl/`: Kontrak IPC `IShellUserService` dan `IPopupUserService` untuk integrasi Shizuku tanpa root dan jendela melayang VirtualDisplay.
 
-## Catatan Rilis v1.0.1
+## Catatan Rilis v1.0.3
+
+- **Keamanan AI Sentinel Layer**: Policy gate 3-tier fail-closed (`SentinelPolicy`) dengan dialog konfirmasi UI di luar chat, isolasi kredensial surrogate (`CredentialProxy`), log audit lokal (`AgentAuditLog`), serta redaksi URL sensitif (`reset-password`, `verify-email`, `?token=`) pada notifikasi, aksesibilitas, dan `deep_sys_logcat`.
+- **Mode Tugas Otonom, Live File Diff & Efisiensi Token**: Loop otonom `Plan -> Execute -> Verify` tanpa batas langkah keras dengan detektor loop otomatis 3x, layanan latar belakang ber-tombol Stop (`AutonomousTaskService`), kompresi output non-ML Java 8 (`ToolOutputCompressor` SmartCrusher + CCR lokal `read_raw_output` + prefix caching stabil), batch compaction utuh per turn di ~75%, 5 static code tools zero-token, serta Live File Diff Viewer (`+N -M`, lazy load diff, 1-click Rollback) di sheet `Pipeline Tugas`.
+- **Ekspansi AI & UI Borderless**: Bridge opsional ke Termux via intent `RUN_COMMAND` (`TermuxBridge`), fail-closed scanner pada `CustomSkillStore`, pembersihan seluruh wrapper lingkaran/kotak luar ikon (`badge_bg`, `bg_termon_icon_badge`, `header_circle_bg`), serta panah kembali ramping proporsional.
+- **Lokalisasi Portugis Brasil (`pt-BR`)**: Dukungan bahasa `pt-BR` penuh berkat kontribusi [@LordFireRJ](https://github.com/LordFireRJ) (PR #1).
+
+## Kontributor
+
+- [@LordFireRJ](https://github.com/LordFireRJ): Terjemahan Bahasa Portugis Brasil (`pt-BR`).
+
+### Catatan Rilis v1.0.2
+
+- **Audit & Pengerasan Menyeluruh (160+ Perbaikan)**: Penyelesaian bug stabilitas, konkurensi, kebocoran resource, kompatibilitas Android 14/15 (`targetSdk 34`, 48-bit ARM64 VA & 16KB page size), serta pembersihan 21 file tidak terpakai.
+- **Keamanan AI Agent, Aksesibilitas & CI/CD**: Gerbang konfirmasi Tier-3 dan `gh_push`, perlindungan file `trajectories.jsonl` dan `skills/`, filter notifikasi & screenshot sensitif, proteksi anti-tapjacking pada layar sensitif, verifikasi SHA-256 Gradle Wrapper, serta SHA-pinning pada GitHub Actions.
+
+### Catatan Rilis v1.0.1
 
 - **Resolusi Per-Game Anti-Gagal (Android 12-16 & ROM OEM)**: Perbaikan jalur `ShizukuBridge` (`device_config` + `cmd game` multi-fallback + `am force-stop` saat skala berubah) serta penghapusan false-positive `dumpsys game` global agar pengaturan resolusi game berjalan konsisten di Infinix XOS dan ROM OEM lainnya.
 - **Anti-Spam Pop-Up Game Saat Bermain**: Filter overlay transien OEM/sistem, perlindungan sesi saat sidebar atau aplikasi mengambang dibuka, serta cooldown banner peluncuran game agar notifikasi resolusi/mode game tidak muncul berulang di tengah pertandingan.
@@ -113,16 +126,16 @@ Seluruh izin di bawah ini sesuai dengan deklarasi aktual di `app/src/main/Androi
 
 ## Instalasi & Verifikasi APK
 
-1. **Verifikasi Checksum SHA-256**: Unduh `Termon-v1.0.1-release.apk` beserta file `Termon-v1.0.1-release.apk.sha256` dari GitHub Releases, lalu cocokan nilai hash-nya dengan output log build publik pada tab **GitHub Actions**:
+1. **Verifikasi Checksum SHA-256**: Unduh `Termon-v1.0.3-release.apk` beserta file `Termon-v1.0.3-release.apk.sha256` dari GitHub Releases, lalu cocokan nilai hash-nya dengan output log build publik pada tab **GitHub Actions**:
 
 ```bash
-sha256sum -c Termon-v1.0.1-release.apk.sha256
+sha256sum -c Termon-v1.0.3-release.apk.sha256
 ```
 
 2. **Instalasi Bersih**: Pasang APK melalui **ADB**, installer standar Android, atau Shizuku:
 
 ```bash
-adb install Termon-v1.0.1-release.apk
+adb install Termon-v1.0.3-release.apk
 ```
 
 3. **Build Sendiri dari Source**: Untuk kontrol penuh atas biner yang terpasang, kompilasi langsung dari kode sumber di repositori ini menggunakan instruksi di bawah.
@@ -131,10 +144,14 @@ adb install Termon-v1.0.1-release.apk
 
 Prasyarat: **JDK 17**, **Android SDK 34**, **NDK `23.1.7779620`**, dan **CMake `3.18.1`**.
 
+Untuk build lokal tanpa keystore rilis (Debug APK):
+
 ```bash
 chmod +x gradlew
-./gradlew assembleRelease --no-daemon --stacktrace
+./gradlew assembleDebug --no-daemon --stacktrace
 ```
+
+Untuk build Release bertanda tangan (`assembleRelease`), siapkan 5 environment variable wajib: `TERMON_KEYSTORE_PATH`, `TERMON_KEYSTORE_PASS`, `TERMON_KEY_ALIAS`, `TERMON_KEY_PASS`, dan `TERMON_EXPECTED_SIG_HASH`.
 
 GitHub Actions (`.github/workflows/build.yml`) juga sudah dikonfigurasi otomatis untuk mem-build APK Release siap install beserta checksum `SHA-256` pada setiap push ke branch `main`.
 

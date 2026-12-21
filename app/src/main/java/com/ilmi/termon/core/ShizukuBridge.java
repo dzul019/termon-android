@@ -74,18 +74,14 @@ public class ShizukuBridge {
         }
     }
 
-    private static final Object SHELL_BIND_LOCK = new Object();
     private static volatile IShellUserService shellUserService = null;
     private static volatile boolean shellServiceBinding = false;
     private static volatile long lastBindAttemptMs = 0L;
     private static final android.content.ServiceConnection SHELL_CONN = new android.content.ServiceConnection() {
         @Override
         public void onServiceConnected(android.content.ComponentName name, android.os.IBinder service) {
-            synchronized (SHELL_BIND_LOCK) {
-                shellServiceBinding = false;
-                shellUserService = IShellUserService.Stub.asInterface(service);
-                SHELL_BIND_LOCK.notifyAll();
-            }
+            shellServiceBinding = false;
+            shellUserService = IShellUserService.Stub.asInterface(service);
             RESTORE_EXEC.execute(() -> {
                 synchronized (EXEC_LOCK) {
                     closePersistentShellLocked();
@@ -95,11 +91,8 @@ public class ShizukuBridge {
 
         @Override
         public void onServiceDisconnected(android.content.ComponentName name) {
-            synchronized (SHELL_BIND_LOCK) {
-                shellServiceBinding = false;
-                shellUserService = null;
-                SHELL_BIND_LOCK.notifyAll();
-            }
+            shellServiceBinding = false;
+            shellUserService = null;
         }
     };
 
@@ -107,70 +100,43 @@ public class ShizukuBridge {
         IShellUserService svc = shellUserService;
         if (svc != null && svc.asBinder().pingBinder()) return;
         long now = System.currentTimeMillis();
-        synchronized (SHELL_BIND_LOCK) {
-            if (shellServiceBinding && (now - lastBindAttemptMs > 15000L)) {
-                shellServiceBinding = false;
-            }
-            if (shellServiceBinding || !isReady()) return;
-            if (now - lastBindAttemptMs < 4000L) return;
-            lastBindAttemptMs = now;
-            try {
-                if (Shizuku.getVersion() < 10) return;
-                shellServiceBinding = true;
-                Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
-                    new android.content.ComponentName("com.ilmi.termon", ShellUserService.class.getName())
-                )
-                    .daemon(false)
-                    .processNameSuffix("shz_shell")
-                    .debuggable(false)
-                    .version(1);
-                Shizuku.bindUserService(args, SHELL_CONN);
-            } catch (Throwable ignored) {
-                shellServiceBinding = false;
-                SHELL_BIND_LOCK.notifyAll();
-            }
+        if (shellServiceBinding && (now - lastBindAttemptMs > 15000L)) {
+            shellServiceBinding = false;
         }
-    }
-
-    private static IShellUserService awaitShellUserService(long timeoutMs) {
-        IShellUserService svc = shellUserService;
-        if (svc != null && svc.asBinder().pingBinder()) return svc;
-        ensureShellUserService();
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            return shellUserService;
-        }
-        long deadline = System.currentTimeMillis() + timeoutMs;
-        synchronized (SHELL_BIND_LOCK) {
-            while (shellUserService == null && shellServiceBinding) {
-                long rem = deadline - System.currentTimeMillis();
-                if (rem <= 0L) break;
-                try {
-                    SHELL_BIND_LOCK.wait(rem);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    break;
-                }
-            }
-            return shellUserService;
+        if (shellServiceBinding || !isReady()) return;
+        if (now - lastBindAttemptMs < 4000L) return;
+        lastBindAttemptMs = now;
+        try {
+            if (Shizuku.getVersion() < 10) return;
+            shellServiceBinding = true;
+            Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
+                new android.content.ComponentName("com.ilmi.termon", ShellUserService.class.getName())
+            )
+                .daemon(false)
+                .processNameSuffix("shz_shell")
+                .debuggable(false)
+                .version(1);
+            Shizuku.bindUserService(args, SHELL_CONN);
+        } catch (Throwable ignored) {
+            shellServiceBinding = false;
         }
     }
 
     private static String execViaUserService(String command) {
-        IShellUserService svc = awaitShellUserService(1500L);
-        if (svc == null) return null;
+        IShellUserService svc = shellUserService;
+        if (svc == null) {
+            ensureShellUserService();
+            return null;
+        }
         try {
             if (!svc.asBinder().pingBinder()) {
-                synchronized (SHELL_BIND_LOCK) {
-                    shellUserService = null;
-                }
-                svc = awaitShellUserService(1500L);
-                if (svc == null) return null;
+                shellUserService = null;
+                ensureShellUserService();
+                return null;
             }
             return svc.exec(command, 5500L);
         } catch (Throwable ignored) {
-            synchronized (SHELL_BIND_LOCK) {
-                shellUserService = null;
-            }
+            shellUserService = null;
             return null;
         }
     }
@@ -314,7 +280,7 @@ public class ShizukuBridge {
             try { persistentProc.getErrorStream().close(); } catch (Throwable ignored) {}
             try { persistentProc.destroy(); } catch (Throwable ignored) {}
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isProcessAlive(persistentProc)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && persistentProc.isAlive()) {
                     persistentProc.destroyForcibly();
                 }
             } catch (Throwable ignored) {}
@@ -324,22 +290,10 @@ public class ShizukuBridge {
         persistentProc = null;
     }
 
-    private static boolean isProcessAlive(Process p) {
-        if (p == null) return false;
-        try {
-            p.exitValue();
-            return false;
-        } catch (IllegalThreadStateException e) {
-            return true;
-        } catch (Throwable t) {
-            String m = t.getMessage();
-            return m != null && m.toLowerCase(Locale.US).contains("hasn't exited");
-        }
-    }
-
     private static boolean ensurePersistentShellLocked() throws Exception {
         if (persistentProc != null && persistentOut != null && persistentIn != null) {
-            if (isProcessAlive(persistentProc)) return true;
+            boolean alive = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? persistentProc.isAlive() : true;
+            if (alive) return true;
             closePersistentShellLocked();
         }
         Method m = cachedNewProcessMethod;
@@ -375,7 +329,7 @@ public class ShizukuBridge {
                 killer = SHZ_WATCHDOG.schedule(() -> {
                     try { if (pRef != null) pRef.destroy(); } catch (Throwable ignored) {}
                     try {
-                        if (pRef != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isProcessAlive(pRef)) {
+                        if (pRef != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && pRef.isAlive()) {
                             pRef.destroyForcibly();
                         }
                     } catch (Throwable ignored) {}
@@ -611,7 +565,7 @@ public class ShizukuBridge {
         StringBuilder cmd = new StringBuilder();
         cmd.append("ok=0; ");
         cmd.append("cmd power set-fixed-performance-mode-enabled ").append(enable ? "true" : "false").append(" 2>/dev/null && ok=1; ");
-        cmd.append("device_config put activity_manager_native_boot use_freezer true 2>/dev/null && ok=1; ");
+        cmd.append("device_config put activity_manager_native_boot use_freezer true 2>/dev/null; ");
         if (hasPkg) {
             cmd.append("cmd game mode ").append(enable ? "performance " : "standard ").append(fgGamePkg).append(" 2>/dev/null && ok=1; ");
         }

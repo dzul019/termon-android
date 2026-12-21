@@ -470,4 +470,15 @@
     <string name="sheet_model_search_hint">Search all models...</string>
     <string name="voice_label">Voice</string>
     <string name="voice_speed_label">Speed</string>
+    <string name="sentinel_confirm_title">Sentinel Confirmation</string>
+    <string name="sentinel_approve">Approve</string>
+    <string name="sentinel_deny">Deny</string>
+    <string name="sentinel_blocked_label">Blocked by SentinelPolicy</string>
+    <string name="pipeline_live_diff_title">Live File Diff</string>
+    <string name="pipeline_load_diff">Load diff</string>
+    <string name="pipeline_hide_diff">Hide diff</string>
+    <string name="pipeline_rollback">Rollback</string>
+    <string name="autonomous_task_title">Termon Task Mode</string>
+    <string name="autonomous_task_stop">Stop</string>
+    <string name="termux_bridge_missing">Termux is not installed (optional).</string>
 </resources>

@@ -20,7 +20,8 @@ public class VisionAgent {
     private final AtomicBoolean isRunning = new AtomicBoolean(false);
     private String currentGoal = "";
     private int stepCount = 0;
-    private static final int MAX_STEPS = 15;
+    private int unchangedStreak = 0;
+    private static final int MAX_UNCHANGED_STREAK = 3;
 
     public static VisionAgent getInstance() {
         if (instance == null) {
@@ -38,12 +39,13 @@ public class VisionAgent {
         new Thread(() -> {
             currentGoal = goal;
             stepCount = 0;
+            unchangedStreak = 0;
             ScreenState.reset();
 
             Logger.add("[Vision] Starting goal: " + goal);
 
             try {
-                while (isRunning.get() && stepCount < MAX_STEPS) {
+                while (isRunning.get() && !com.ilmi.termon.agent.AutonomousTaskRunner.isStopRequested()) {
                     if (!canMakeRequest()) {
                         Thread.sleep(2000);
                         continue;
@@ -54,17 +56,18 @@ public class VisionAgent {
                         break;
                     }
                     if (!changed && stepCount > 0) {
-                        Logger.add("[Vision] Screen unchanged, waiting...");
+                        unchangedStreak++;
+                        Logger.add("[Vision] Screen unchanged (" + unchangedStreak + "/" + MAX_UNCHANGED_STREAK + ")");
+                        if (unchangedStreak >= MAX_UNCHANGED_STREAK) {
+                            Logger.add("[Vision] Loop guard paused unchanged screen");
+                            break;
+                        }
                         Thread.sleep(3000);
                         continue;
                     }
-
+                    unchangedStreak = 0;
                     stepCount++;
-                    Logger.add("[Vision] Step " + stepCount + "/" + MAX_STEPS);
-                }
-
-                if (stepCount >= MAX_STEPS) {
-                    Logger.add("[Vision] Max steps reached, stopping");
+                    Logger.add("[Vision] Step " + stepCount);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

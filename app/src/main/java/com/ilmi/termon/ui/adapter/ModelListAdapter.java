@@ -114,7 +114,7 @@ public class ModelListAdapter extends RecyclerView.Adapter<ModelListAdapter.Hold
         holder.tvSubtitle.setAlpha(isSel ? 0.78f : 1.0f);
 
         holder.root.setBackgroundResource(isSel ? R.drawable.active_pill_bg : R.drawable.input_field_bg);
-        holder.iconWrap.setBackgroundResource(R.drawable.badge_bg);
+        holder.iconWrap.setBackground(null);
         holder.iconWrap.setAlpha(1.0f);
         if (isSel) {
             int bgCol = ContextCompat.getColor(ctx, R.color.bg);
