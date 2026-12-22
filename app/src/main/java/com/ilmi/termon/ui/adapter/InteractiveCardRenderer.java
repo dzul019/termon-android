@@ -22,7 +22,6 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -31,6 +30,7 @@ public class InteractiveCardRenderer {
         "\\[\\[(UI_FORM|UI_QUIZ|UI_CHECKLIST)\\]\\]([\\s\\S]*?)\\[\\[/\\1\\]\\]"
     );
 
+    private static final Object STATE_LOCK = new Object();
     private static final LruCache<String, CardState> STATE_CACHE = new LruCache<>(64);
 
     private static final class CardState {
@@ -42,30 +42,68 @@ public class InteractiveCardRenderer {
     }
 
     private static CardState getOrCreateState(String key) {
-        CardState st = STATE_CACHE.get(key);
-        if (st == null) {
-            st = new CardState();
-            STATE_CACHE.put(key, st);
+        synchronized (STATE_LOCK) {
+            CardState st = STATE_CACHE.get(key);
+            if (st == null) {
+                st = new CardState();
+                STATE_CACHE.put(key, st);
+            }
+            return st;
         }
-        return st;
+    }
+
+    public static void clearStateCache() {
+        synchronized (STATE_LOCK) {
+            STATE_CACHE.evictAll();
+        }
     }
 
     public static String stripBlocks(String raw) {
+        return stripBlocks(raw, false);
+    }
+
+    public static String stripBlocks(String raw, boolean streaming) {
         if (raw == null || raw.isEmpty()) return "";
-        if (!raw.contains("[[UI_")) return raw;
-        return BLOCK_PATTERN.matcher(raw).replaceAll("").replaceAll("\\n{3,}", "\n\n").trim();
+        String cleaned = raw.contains("[[UI_")
+            ? BLOCK_PATTERN.matcher(raw).replaceAll("")
+            : raw;
+        if (streaming) {
+            int openIdx = cleaned.indexOf("[[UI_");
+            if (openIdx >= 0) {
+                cleaned = cleaned.substring(0, openIdx);
+            } else if (cleaned.endsWith("[[UI") || cleaned.endsWith("[[U") || cleaned.endsWith("[[")) {
+                int tailIdx = cleaned.lastIndexOf("[[");
+                if (tailIdx >= 0) cleaned = cleaned.substring(0, tailIdx);
+            }
+        }
+        return cleaned.replaceAll("\\n{3,}", "\n\n").trim();
+    }
+
+    private static String sanitizeFormField(String raw, int maxLen) {
+        if (raw == null) return "";
+        String norm = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC);
+        String s = norm.replaceAll("[\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF]", "")
+            .replaceAll("(?i)\\[\\[/?(?:RUN|UI_(?:FORM|QUIZ|CHECKLIST))\\]\\]|TOOL_CALL:|<<<(?:END|SEARCH|REPLACE)>>>", " ")
+            .replaceAll("[\\x00-\\x1F\\x7F]+", " ")
+            .replaceAll("\\s{2,}", " ")
+            .trim();
+        if (s.length() > maxLen) s = s.substring(0, maxLen).trim();
+        return s;
     }
 
     public static boolean hasBlocks(String raw) {
         return raw != null && raw.contains("[[UI_");
     }
 
-    public static void render(Context ctx, LinearLayout container, String rawText, Consumer<String> onSubmit) {
+    public static void render(Context ctx, LinearLayout container, String rawText, java.util.function.Predicate<String> onSubmit) {
         if (ctx == null || container == null || rawText == null || !rawText.contains("[[UI_")) return;
         Matcher m = BLOCK_PATTERN.matcher(rawText);
         while (m.find()) {
             String type = m.group(1);
             String jsonBody = m.group(2) != null ? m.group(2).trim() : "";
+            if (jsonBody.startsWith("```")) {
+                jsonBody = jsonBody.replaceFirst("^```[a-zA-Z0-9_-]*\\s*", "").replaceFirst("\\s*```$", "").trim();
+            }
             try {
                 JSONObject obj = new JSONObject(jsonBody);
                 String stateKey = type + ":" + jsonBody.hashCode() + ":" + jsonBody.length();
@@ -75,7 +113,7 @@ public class InteractiveCardRenderer {
                 } else if ("UI_QUIZ".equals(type)) {
                     card = buildQuizCard(ctx, obj, stateKey);
                 } else if ("UI_CHECKLIST".equals(type)) {
-                    card = buildChecklistCard(ctx, obj, stateKey);
+                    card = buildChecklistCard(ctx, obj, onSubmit, stateKey);
                 }
                 if (card != null) {
                     container.setVisibility(View.VISIBLE);
@@ -113,7 +151,7 @@ public class InteractiveCardRenderer {
         row.setFocusable(true);
     }
 
-    private static View buildFormCard(Context ctx, JSONObject obj, Consumer<String> onSubmit, String stateKey) {
+    private static View buildFormCard(Context ctx, JSONObject obj, java.util.function.Predicate<String> onSubmit, String stateKey) {
         JSONArray questions = obj.optJSONArray("questions");
         if (questions == null || questions.length() == 0) return null;
         float d = ctx.getResources().getDisplayMetrics().density;
@@ -152,6 +190,8 @@ public class InteractiveCardRenderer {
             state.selectedValues = new String[qCount];
         }
         final String[] selectedValues = state.selectedValues;
+        final List<View> optionRows = new ArrayList<>();
+        int renderedQuestions = 0;
 
         for (int qi = 0; qi < qCount; qi++) {
             JSONObject qObj = questions.optJSONObject(qi);
@@ -159,9 +199,14 @@ public class InteractiveCardRenderer {
             String qText = qObj.optString("q", qObj.optString("question", "")).trim();
             JSONArray opts = qObj.optJSONArray("options");
             if (qText.isEmpty() || opts == null || opts.length() == 0) continue;
+            int validOptCount = 0;
+            for (int oi = 0; oi < opts.length(); oi++) {
+                if (!opts.optString(oi, "").trim().isEmpty()) validOptCount++;
+            }
+            if (validOptCount == 0) continue;
             qTitles[qi] = qText;
 
-            if (qi > 0) {
+            if (renderedQuestions > 0) {
                 View divider = new View(ctx);
                 divider.setBackgroundColor(colStroke);
                 LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
@@ -215,6 +260,7 @@ public class InteractiveCardRenderer {
                 row.addView(tvOpt);
                 final int myIdx = radioDots.size() - 1;
                 row.setOnClickListener(v -> {
+                    if (state.submitted) return;
                     HapticFeedback.tap(v);
                     selectedValues[qIndex] = optText;
                     for (int k = 0; k < radioDots.size(); k++) {
@@ -222,9 +268,17 @@ public class InteractiveCardRenderer {
                     }
                     AnimationHelper.popView(radio);
                 });
+                if (state.submitted) {
+                    row.setAlpha(0.60f);
+                    row.setEnabled(false);
+                    row.setClickable(false);
+                }
+                optionRows.add(row);
                 card.addView(row);
             }
+            renderedQuestions++;
         }
+        if (renderedQuestions == 0) return null;
 
         String defSubmit = Lang.t(ctx, "Submit selection", "Kirim pilihan");
         String submitLabel = obj.optString("submit", defSubmit).trim();
@@ -240,7 +294,7 @@ public class InteractiveCardRenderer {
         btnBg.setCornerRadius(24f * d);
         btnSubmit.setBackground(btnBg);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, Math.round(44 * d));
+            LinearLayout.LayoutParams.MATCH_PARENT, Math.round(48 * d));
         blp.topMargin = Math.round(14 * d);
         btnSubmit.setLayoutParams(blp);
         AnimationHelper.attachPressScale(btnSubmit);
@@ -248,22 +302,36 @@ public class InteractiveCardRenderer {
         if (state.submitted) {
             btnSubmit.setText(Lang.t(ctx, "Selection submitted", "Pilihan terkirim"));
             btnSubmit.setAlpha(0.55f);
+            btnSubmit.setEnabled(false);
+            btnSubmit.setClickable(false);
         }
         btnSubmit.setOnClickListener(v -> {
             if (state.submitted) return;
-            state.submitted = true;
-            HapticFeedback.success(v);
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < qCount; i++) {
                 if (qTitles[i] != null && selectedValues[i] != null) {
+                    String safeQ = sanitizeFormField(qTitles[i], 160);
+                    String safeV = sanitizeFormField(selectedValues[i], 160);
+                    if (safeQ.isEmpty() || safeV.isEmpty()) continue;
                     if (sb.length() > 0) sb.append("\n");
-                    sb.append(qTitles[i]).append(": ").append(selectedValues[i]);
+                    sb.append(safeQ).append(": ").append(safeV);
                 }
             }
+            if (sb.length() == 0) return;
+            String payload = sb.length() > 600 ? sb.substring(0, 600).trim() : sb.toString();
+            boolean accepted = onSubmit == null || onSubmit.test(payload);
+            if (!accepted) return;
+            state.submitted = true;
+            HapticFeedback.success(v);
+            btnSubmit.animate().cancel();
             btnSubmit.setText(Lang.t(ctx, "Selection submitted", "Pilihan terkirim"));
             btnSubmit.setAlpha(0.55f);
-            if (onSubmit != null && sb.length() > 0) {
-                onSubmit.accept(sb.toString());
+            btnSubmit.setEnabled(false);
+            btnSubmit.setClickable(false);
+            for (View optRow : optionRows) {
+                optRow.setAlpha(0.60f);
+                optRow.setEnabled(false);
+                optRow.setClickable(false);
             }
         });
         card.addView(btnSubmit);
@@ -287,7 +355,20 @@ public class InteractiveCardRenderer {
         String question = obj.optString("question", "").trim();
         JSONArray opts = obj.optJSONArray("options");
         if (question.isEmpty() || opts == null || opts.length() == 0) return null;
-        final int rawAnswerIdx = obj.optInt("answer", 0);
+        int parsedAns = 0;
+        Object rawAnsObj = obj.opt("answer");
+        if (rawAnsObj instanceof Number) {
+            parsedAns = ((Number) rawAnsObj).intValue();
+        } else if (rawAnsObj instanceof String) {
+            String ansStr = ((String) rawAnsObj).trim();
+            Matcher lm = Pattern.compile("^([A-Za-z])(?:[\\.)\\s:]|$)").matcher(ansStr);
+            if (lm.find()) {
+                parsedAns = Character.toUpperCase(lm.group(1).charAt(0)) - 'A';
+            } else {
+                try { parsedAns = Integer.parseInt(ansStr); } catch (Exception ignored) {}
+            }
+        }
+        final int rawAnswerIdx = parsedAns;
         final String explanation = obj.optString("explanation", "").trim();
         float d = ctx.getResources().getDisplayMetrics().density;
         int colText = ContextCompat.getColor(ctx, R.color.text);
@@ -358,6 +439,7 @@ public class InteractiveCardRenderer {
             boolean correct = (chosenPos == correctPos);
             for (int k = 0; k < optViews.size(); k++) {
                 TextView ov = optViews.get(k);
+                ov.animate().cancel();
                 GradientDrawable gd = new GradientDrawable();
                 gd.setCornerRadius(12f * d);
                 if (k == correctPos) {
@@ -374,6 +456,8 @@ public class InteractiveCardRenderer {
                     ov.setAlpha(0.55f);
                 }
                 ov.setBackground(gd);
+                ov.setEnabled(false);
+                ov.setClickable(false);
             }
             String prefix = correct ? Lang.t(ctx, "Correct. ", "Benar. ") : Lang.t(ctx, "Not quite. ", "Kurang tepat. ");
             char correctLetter = (char) ('A' + Math.min(correctPos, 25));
@@ -387,7 +471,9 @@ public class InteractiveCardRenderer {
 
             TextView tvOpt = new TextView(ctx);
             char letter = (char) ('A' + Math.min(pos, 25));
-            tvOpt.setText(letter + ".  " + optText);
+            String cleanOpt = optText.replaceFirst("^(?i)[A-Z][\\.)]\\s+", "");
+            if (cleanOpt.isEmpty()) cleanOpt = optText;
+            tvOpt.setText(letter + ".  " + cleanOpt);
             tvOpt.setTextColor(colText);
             tvOpt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             tvOpt.setLineSpacing(0f, 1.24f);
@@ -396,6 +482,8 @@ public class InteractiveCardRenderer {
             optBg.setCornerRadius(12f * d);
             optBg.setStroke(Math.max(1, Math.round(1f * d)), colStroke);
             tvOpt.setBackground(optBg);
+            tvOpt.setMinHeight(Math.round(48 * d));
+            tvOpt.setGravity(Gravity.CENTER_VERTICAL);
             tvOpt.setPadding(Math.round(12 * d), Math.round(10 * d), Math.round(12 * d), Math.round(10 * d));
             LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -430,7 +518,7 @@ public class InteractiveCardRenderer {
         return card;
     }
 
-    private static View buildChecklistCard(Context ctx, JSONObject obj, String stateKey) {
+    private static View buildChecklistCard(Context ctx, JSONObject obj, java.util.function.Predicate<String> onSubmit, String stateKey) {
         JSONArray items = obj.optJSONArray("items");
         if (items == null || items.length() == 0) return null;
         final List<String> validItems = new ArrayList<>();
@@ -464,7 +552,9 @@ public class InteractiveCardRenderer {
         hdr.setPadding(0, 0, 0, Math.round(8 * d));
 
         TextView tvTitle = new TextView(ctx);
-        tvTitle.setText(obj.optString("title", Lang.t(ctx, "Step Checklist", "Checklist Langkah")).trim());
+        String defChecklistTitle = Lang.t(ctx, "Step Checklist", "Checklist Langkah");
+        String rawChecklistTitle = obj.optString("title", defChecklistTitle).trim();
+        tvTitle.setText(rawChecklistTitle.isEmpty() ? defChecklistTitle : rawChecklistTitle);
         tvTitle.setTextColor(colText);
         tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
         tvTitle.setTypeface(null, Typeface.BOLD);
@@ -482,6 +572,8 @@ public class InteractiveCardRenderer {
         final ProgressBar pb = new ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
         pb.setMax(100);
         pb.setProgress(Math.round((initialDone * 100f) / total));
+        pb.setProgressTintList(android.content.res.ColorStateList.valueOf(colText));
+        pb.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(colStroke));
         LinearLayout.LayoutParams pblp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, Math.round(5 * d));
         pblp.bottomMargin = Math.round(10 * d);
@@ -541,6 +633,38 @@ public class InteractiveCardRenderer {
                 AnimationHelper.popView(box);
             });
             card.addView(row);
+        }
+        if (onSubmit != null) {
+            TextView btnSend = new TextView(ctx);
+            btnSend.setText(Lang.t(ctx, "Send progress to AI", "Kirim progres ke AI"));
+            btnSend.setTextColor(colText);
+            btnSend.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            btnSend.setTypeface(null, Typeface.BOLD);
+            btnSend.setGravity(Gravity.CENTER);
+            btnSend.setPadding(Math.round(12 * d), Math.round(10 * d), Math.round(12 * d), Math.round(10 * d));
+            GradientDrawable sbg = new GradientDrawable();
+            sbg.setCornerRadius(10f * d);
+            sbg.setColor(0x00000000);
+            sbg.setStroke(Math.max(1, Math.round(1f * d)), colStroke);
+            btnSend.setBackground(sbg);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = Math.round(10 * d);
+            btnSend.setLayoutParams(slp);
+            AnimationHelper.attachPressScale(btnSend);
+            btnSend.setOnClickListener(v -> {
+                HapticFeedback.tap(v);
+                StringBuilder sb = new StringBuilder();
+                String cardTitle = sanitizeFormField(obj.optString("title", "Checklist"), 80);
+                sb.append("Progres ").append(cardTitle.isEmpty() ? "Checklist" : cardTitle).append(":\n");
+                for (int i = 0; i < total; i++) {
+                    String itemTxt = sanitizeFormField(items.optString(i, ""), 160);
+                    if (itemTxt.isEmpty()) continue;
+                    sb.append(checked[i] ? "[x] " : "[ ] ").append(itemTxt).append("\n");
+                }
+                onSubmit.test(sb.toString().trim());
+            });
+            card.addView(btnSend);
         }
         return card;
     }

@@ -5,7 +5,7 @@
     <string name="sentinel_approve">Setuju</string>
     <string name="sentinel_deny">Tolak</string>
     <string name="sentinel_blocked_label">Diblokir oleh SentinelPolicy</string>
-    <string name="pipeline_live_diff_title">Perubahan File Langsung</string>
+    <string name="pipeline_live_diff_title">Perubahan File</string>
     <string name="pipeline_load_diff">Muat diff</string>
     <string name="pipeline_hide_diff">Tutup diff</string>
     <string name="pipeline_rollback">Rollback</string>

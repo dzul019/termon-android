@@ -235,7 +235,7 @@ public class GameProfileDialogs {
         sub.setLayoutParams(slp);
         root.addView(sub);
 
-        ScrollView sv = new ScrollView(ctx);
+        androidx.core.widget.NestedScrollView sv = new androidx.core.widget.NestedScrollView(ctx);
         sv.setOverScrollMode(View.OVER_SCROLL_NEVER);
         sv.addView(outListBox);
         int maxH = Math.round(360 * d);

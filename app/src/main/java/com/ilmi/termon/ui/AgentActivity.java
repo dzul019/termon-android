@@ -23,6 +23,10 @@ public class AgentActivity extends AppCompatActivity {
     @Override
     public void finish() {
         super.finish();
-        overridePendingTransition(R.anim.tab_enter_left, R.anim.tab_exit_right);
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.tab_enter_left, R.anim.tab_exit_right);
+        } else {
+            overridePendingTransition(R.anim.tab_enter_left, R.anim.tab_exit_right);
+        }
     }
 }

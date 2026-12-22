@@ -642,6 +642,19 @@ public class AISettingsActivity extends AppCompatActivity {
             @Override public void afterTextChanged(Editable s) {}
         });
 
+        if (baseUrlInput != null) {
+            baseUrlInput.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    if (loadingFields) return;
+                    if (AIConfig.PROVIDER_CUSTOM.equals(selectedProvider)) {
+                        liveModels = new ArrayList<>();
+                        renderModels();
+                    }
+                }
+                @Override public void afterTextChanged(Editable s) {}
+            });
+        }
         if (btnFetchLiveModels != null) {
             btnFetchLiveModels.setOnClickListener(v -> fetchLiveModelsAsync());
         }
@@ -746,6 +759,10 @@ public class AISettingsActivity extends AppCompatActivity {
             saveBtn.setEnabled(false);
             saveExecutor.execute(() -> {
                 android.content.Context appCtx = getApplicationContext();
+                String prevBase = AIConfig.getBaseUrlForProvider(appCtx, prov);
+                if (AIConfig.PROVIDER_CUSTOM.equals(prov) && !baseUrl.equals(prevBase)) {
+                    AIConfig.saveCachedModels(appCtx, prov, java.util.Collections.emptyList());
+                }
                 AIConfig.setKeyForProvider(appCtx, prov, key);
                 AIConfig.setModelForProvider(appCtx, prov, model);
                 AIConfig.setBaseUrlForProvider(appCtx, prov, baseUrl);
@@ -967,6 +984,19 @@ public class AISettingsActivity extends AppCompatActivity {
                     if (finalFetched != null && !finalFetched.isEmpty()) {
                         liveModels = finalFetched;
                         AIConfig.saveCachedModels(this, prov, finalFetched);
+                        if (selectedModel == null || selectedModel.trim().isEmpty() || !finalFetched.contains(selectedModel)) {
+                            selectedModel = finalFetched.get(0);
+                            if (customModelInput != null) customModelInput.setText("");
+                            final String autoPicked = selectedModel;
+                            final android.content.Context appCtx = getApplicationContext();
+                            saveExecutor.execute(() -> {
+                                AIConfig.setModelForProvider(appCtx, prov, autoPicked);
+                                if (prov.equals(AIConfig.USER_PROVIDER)) {
+                                    AIConfig.USER_MODEL = autoPicked;
+                                    AIConfig.save(appCtx);
+                                }
+                            });
+                        }
                         renderModels();
                         Toast.makeText(this, Lang.t(this, "Loaded all " + finalFetched.size() + " models", "Semua " + finalFetched.size() + " Model berhasil dimuat"), Toast.LENGTH_SHORT).show();
                     } else {

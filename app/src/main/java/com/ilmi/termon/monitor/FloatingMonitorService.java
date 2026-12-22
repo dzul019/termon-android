@@ -99,12 +99,15 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class FloatingMonitorService extends Service {
+    private final FloatingOverlayExtras overlayExtras = new FloatingOverlayExtras(this);
+    private final FloatingMacBarController macBarController = new FloatingMacBarController(this);
+    private final FloatingAppTrayController appTrayController = new FloatingAppTrayController(this);
     public static final String EXTRA_SHOW_HUD = "show_hud";
     public static final String EXTRA_SHOW_SIDEBAR = "show_sidebar";
     public static volatile boolean sSidebarActive = false;
     public static volatile boolean sidebarRunning = false;
     public static volatile boolean hudRunning = false;
-    private static volatile FloatingMonitorService activeInstance;
+    static volatile FloatingMonitorService activeInstance;
 
     public static boolean isServiceAlive() {
         return activeInstance != null;
@@ -115,123 +118,123 @@ public class FloatingMonitorService extends Service {
         if (inst != null) inst.handler.post(inst::removeMacWindowBar);
     }
 
-    private static final String CHANNEL_ID = "float_mon";
-    private static final String THERMAL_ALERT_CHANNEL_ID = "termon_thermal_alert";
-    private static final String SIDEBAR_PREFS = "termon_sidebar_prefs";
-    private static final String KEY_PINNED_APPS = "pinned_popup_apps";
-    private static final int NOTIF_ID = 9003;
-    private static final int THERMAL_ALERT_NOTIF_ID = 9005;
-    private static final PathInterpolator MAC_SPRING = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
-    private static final PathInterpolator MAC_CLOSE_EASE = new PathInterpolator(0.16f, 1.0f, 0.30f, 1.0f);
+    static final String CHANNEL_ID = "float_mon";
+    static final String THERMAL_ALERT_CHANNEL_ID = "termon_thermal_alert";
+    static final String SIDEBAR_PREFS = "termon_sidebar_prefs";
+    static final String KEY_PINNED_APPS = "pinned_popup_apps";
+    static final int NOTIF_ID = 9003;
+    static final int THERMAL_ALERT_NOTIF_ID = 9005;
+    static final PathInterpolator MAC_SPRING = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
+    static final PathInterpolator MAC_CLOSE_EASE = new PathInterpolator(0.16f, 1.0f, 0.30f, 1.0f);
 
-    private static final int COL_BLADE_BG = 0xFA090B0E;
-    private static final int COL_SURFACE = 0xFF12161D;
-    private static final int COL_TEXT_PRI = 0xFFFAFAFA;
-    private static final int COL_TEXT_SEC = 0xFFA1A1AA;
-    private static final int COL_TEXT_DIM = 0xFF71717A;
+    static final int COL_BLADE_BG = 0xFA090B0E;
+    static final int COL_SURFACE = 0xFF12161D;
+    static final int COL_TEXT_PRI = 0xFFFAFAFA;
+    static final int COL_TEXT_SEC = 0xFFA1A1AA;
+    static final int COL_TEXT_DIM = 0xFF71717A;
 
-    private static final int COL_ACCENT_SMART = ProfileState.getModeOverlayAccentColor(ProfileState.SLOT_SMART);
-    private static final int COL_ACCENT_ECO = ProfileState.getModeOverlayAccentColor(ProfileState.SLOT_COOL);
-    private static final int COL_ACCENT_BAL = ProfileState.getModeOverlayAccentColor(ProfileState.SLOT_BALANCED);
-    private static final int COL_ACCENT_TURBO = ProfileState.getModeOverlayAccentColor(ProfileState.SLOT_TURBO);
-    private static final int COL_WARN_AMBER = 0xFFF59E0B;
-    private static final int COL_RING_CORAL = 0xFFF43F5E;
-    private static final int COL_RING_CYAN = 0xFF38BDF8;
+    static final int COL_ACCENT_SMART = ProfileState.getModeOverlayAccentColor(ProfileState.SLOT_SMART);
+    static final int COL_ACCENT_ECO = ProfileState.getModeOverlayAccentColor(ProfileState.SLOT_COOL);
+    static final int COL_ACCENT_BAL = ProfileState.getModeOverlayAccentColor(ProfileState.SLOT_BALANCED);
+    static final int COL_ACCENT_TURBO = ProfileState.getModeOverlayAccentColor(ProfileState.SLOT_TURBO);
+    static final int COL_WARN_AMBER = 0xFFF59E0B;
+    static final int COL_RING_CORAL = 0xFFF43F5E;
+    static final int COL_RING_CYAN = 0xFF38BDF8;
 
-    private WindowManager windowManager;
-    private WindowManager.LayoutParams hudParams, handleParams, panelParams, afkParams, winBarParams;
+    WindowManager windowManager;
+    WindowManager.LayoutParams hudParams, handleParams, panelParams, afkParams, winBarParams;
 
-    private LinearLayout hudView, metricsExtra;
-    private TextView tvFps, tvCpu, tvGpu, tvBat;
-    private ChevronIconView hudChevron;
-    private ImageView ivFps, ivCpu, ivGpu, ivBat;
-    private boolean collapsed = false;
+    LinearLayout hudView, metricsExtra;
+    TextView tvFps, tvCpu, tvGpu, tvBat;
+    FloatingOverlayViews.ChevronIconView hudChevron;
+    ImageView ivFps, ivCpu, ivGpu, ivBat;
+    boolean collapsed = false;
 
-    private FrameLayout edgeHandleView;
-    private View edgeHandlePill;
-    private FrameLayout sidebarScrimView;
-    private BeveledBladeContainer bladeRoot;
-    private TelemetryStripView telemetryView;
-    private MedallionWheelView rotaryWheel;
-    private TextView sbBatPill;
-    private TextView sbPingPill;
-    private FrameLayout modeTrack;
-    private View modeIndicator;
-    private ObjectAnimator modeIndicatorAnim;
-    private ValueAnimator accentTransitionAnim;
-    private GradientDrawable modeIndicatorBg;
-    private TextView sbModeSmart, sbModeEco, sbModeBal, sbModeTurbo;
-    private LinearLayout brightnessPopup;
-    private ImageView sbBrightAutoBtn;
-    private ImageView sbBrightLockIcon;
-    private boolean sliderLocked = false;
-    private boolean userDraggingBrightness = false;
-    private long lastSidebarBrightWriteMs = 0L;
-    private android.database.ContentObserver brightnessObserver;
-    private long lastSmartRamTrimMs = 0L;
-    private volatile boolean smartThermalActive = false;
-    private ChamferedRailContainer floatingAppRail;
-    private int maxDeviceBrightness = 255;
-    private Runnable afkDimBackRunnable;
-    private Runnable afkPixelShiftRunnable;
-    private Runnable searchDebounceRunnable;
-    private long lastThermalAlertMs = 0L;
-    private final LruCache<String, Bitmap> iconCache = new LruCache<String, Bitmap>(2560) {
+    FrameLayout edgeHandleView;
+    View edgeHandlePill;
+    FrameLayout sidebarScrimView;
+    FloatingOverlayViews.BeveledBladeContainer bladeRoot;
+    FloatingOverlayViews.TelemetryStripView telemetryView;
+    FloatingOverlayViews.MedallionWheelView rotaryWheel;
+    TextView sbBatPill;
+    TextView sbPingPill;
+    FrameLayout modeTrack;
+    View modeIndicator;
+    ObjectAnimator modeIndicatorAnim;
+    ValueAnimator accentTransitionAnim;
+    GradientDrawable modeIndicatorBg;
+    TextView sbModeSmart, sbModeEco, sbModeBal, sbModeTurbo;
+    LinearLayout brightnessPopup;
+    ImageView sbBrightAutoBtn;
+    ImageView sbBrightLockIcon;
+    boolean sliderLocked = false;
+    boolean userDraggingBrightness = false;
+    long lastSidebarBrightWriteMs = 0L;
+    android.database.ContentObserver brightnessObserver;
+    long lastSmartRamTrimMs = 0L;
+    volatile boolean smartThermalActive = false;
+    FloatingOverlayViews.ChamferedRailContainer floatingAppRail;
+    int maxDeviceBrightness = 255;
+    Runnable afkDimBackRunnable;
+    Runnable afkPixelShiftRunnable;
+    Runnable searchDebounceRunnable;
+    long lastThermalAlertMs = 0L;
+    final LruCache<String, Bitmap> iconCache = new LruCache<String, Bitmap>(2560) {
         @Override
         protected int sizeOf(String key, Bitmap value) {
             return Math.max(1, value.getByteCount() / 1024);
         }
     };
-    private volatile List<AppEntry> cachedAllApps = null;
-    private volatile boolean appsLoading = false;
-    private volatile boolean fpsIsKernelReal = false;
-    private volatile int displayRefreshHz = 60;
-    private ChamferedPopupContainer appTrayPopup;
-    private ChamferedPopupContainer activeAudioPicker;
-    private View crosshairOverlayView;
-    private WindowManager.LayoutParams crosshairLp;
-    private int crosshairMode = 0;
-    private int crosshairColorIdx = 0;
-    private int crosshairSizeIdx = 1;
-    private int crosshairOffX = 0;
-    private int crosshairOffY = 0;
-    private static final int[] CROSSHAIR_COLORS = {0xFF00FF66, 0xFFFFFFFF, 0xFFFF2A4A, 0xFFFFD600, 0xFF00E5FF};
-    private static final String[] CROSSHAIR_STYLE_NAMES = {"Mati", "Dot", "Plus", "T-Post", "Cross-Dot", "Hipfire"};
-    private static final float[] CROSSHAIR_SCALES = {0.82f, 1.00f, 1.28f};
+    volatile List<AppEntry> cachedAllApps = null;
+    volatile boolean appsLoading = false;
+    volatile boolean fpsIsKernelReal = false;
+    volatile int displayRefreshHz = 60;
+    FloatingOverlayViews.ChamferedPopupContainer appTrayPopup;
+    FloatingOverlayViews.ChamferedPopupContainer activeAudioPicker;
+    View crosshairOverlayView;
+    WindowManager.LayoutParams crosshairLp;
+    int crosshairMode = 0;
+    int crosshairColorIdx = 0;
+    int crosshairSizeIdx = 1;
+    int crosshairOffX = 0;
+    int crosshairOffY = 0;
+    static final int[] CROSSHAIR_COLORS = {0xFF00FF66, 0xFFFFFFFF, 0xFFFF2A4A, 0xFFFFD600, 0xFF00E5FF};
+    static final String[] CROSSHAIR_STYLE_NAMES = {"Mati", "Dot", "Plus", "T-Post", "Cross-Dot", "Hipfire"};
+    static final float[] CROSSHAIR_SCALES = {0.82f, 1.00f, 1.28f};
 
-    private android.media.audiofx.Equalizer gameEqualizer;
-    private android.media.audiofx.LoudnessEnhancer gameLoudness;
-    private int audioEqMode = 0;
-    private static final String[] AUDIO_EQ_NAMES = {"Normal", "Footstep", "Bass", "Vokal"};
+    android.media.audiofx.Equalizer gameEqualizer;
+    android.media.audiofx.LoudnessEnhancer gameLoudness;
+    int audioEqMode = 0;
+    static final String[] AUDIO_EQ_NAMES = {"Normal", "Footstep", "Bass", "Vokal"};
 
-    private View visualFilterView;
-    private int visualFilterMode = 0;
-    private static final String[] VISUAL_FILTER_NAMES = {"Mati", "Hangat", "Redup", "Gelap"};
-    private static final int[] VISUAL_FILTER_COLORS = {0x00000000, 0x12FF8A2B, 0x24000000, 0x42000000};
+    View visualFilterView;
+    int visualFilterMode = 0;
+    static final String[] VISUAL_FILTER_NAMES = {"Mati", "Hangat", "Redup", "Gelap"};
+    static final int[] VISUAL_FILTER_COLORS = {0x00000000, 0x12FF8A2B, 0x24000000, 0x42000000};
 
-    private View pingOverlayView;
-    private TextView tvPingOverlayText;
-    private volatile boolean pingActive = false;
-    private volatile int lastPingMs = -1;
-    private volatile int pingGen = 0;
-    private volatile java.net.Socket activePingSocket;
-    private Thread pingWorkerThread;
+    View pingOverlayView;
+    TextView tvPingOverlayText;
+    volatile boolean pingActive = false;
+    volatile int lastPingMs = -1;
+    volatile int pingGen = 0;
+    volatile java.net.Socket activePingSocket;
+    Thread pingWorkerThread;
 
-    private View edgeGuardLeft;
-    private View edgeGuardRight;
-    private int edgeGuardMode = 0;
-    private static final String[] EDGE_GUARD_NAMES = {"Mati", "Tipis", "Sedang", "Tebal"};
-    private static final int[] EDGE_GUARD_DP = {0, 12, 20, 28};
-    private LinearLayout appSearchBar;
-    private TextView appTrayTitle, appTrayAddBtn;
-    private EditText appSearchInput;
-    private String appSearchQuery = "";
-    private TextView sbBrightLockBtn;
-    private SeekBar sbBrightSeek;
-    private volatile int pendingShzBright = -1;
-    private volatile boolean shzBrightRunning = false;
-    private volatile boolean writeSettingsAutoGrantTried = false;
-    private final Runnable shzBrightTask = new Runnable() {
+    View edgeGuardLeft;
+    View edgeGuardRight;
+    int edgeGuardMode = 0;
+    static final String[] EDGE_GUARD_NAMES = {"Mati", "Tipis", "Sedang", "Tebal"};
+    static final int[] EDGE_GUARD_DP = {0, 12, 20, 28};
+    LinearLayout appSearchBar;
+    TextView appTrayTitle, appTrayAddBtn;
+    EditText appSearchInput;
+    String appSearchQuery = "";
+    TextView sbBrightLockBtn;
+    SeekBar sbBrightSeek;
+    volatile int pendingShzBright = -1;
+    volatile boolean shzBrightRunning = false;
+    volatile boolean writeSettingsAutoGrantTried = false;
+    final Runnable shzBrightTask = new Runnable() {
         @Override
         public void run() {
             if (shzBrightRunning) return;
@@ -251,81 +254,81 @@ public class FloatingMonitorService extends Service {
             }
         }
     };
-    private FrameLayout afkOverlayView;
-    private View closingAfkOverlayView;
-    private View closingSidebarScrimView;
-    private View closingSidebarBladeView;
-    private final java.util.concurrent.atomic.AtomicLong modeSwitchGen = new java.util.concurrent.atomic.AtomicLong(0L);
-    private final java.util.concurrent.atomic.AtomicBoolean resToggleInFlight = new java.util.concurrent.atomic.AtomicBoolean(false);
-    private final AtomicBoolean bypassToggleInFlight = new AtomicBoolean(false);
-    private Runnable sidebarReopenRunnable;
-    private View screenshotFlashView;
-    private TextView afkClockView, afkBatView;
+    FrameLayout afkOverlayView;
+    View closingAfkOverlayView;
+    View closingSidebarScrimView;
+    View closingSidebarBladeView;
+    final java.util.concurrent.atomic.AtomicLong modeSwitchGen = new java.util.concurrent.atomic.AtomicLong(0L);
+    final java.util.concurrent.atomic.AtomicBoolean resToggleInFlight = new java.util.concurrent.atomic.AtomicBoolean(false);
+    final AtomicBoolean bypassToggleInFlight = new AtomicBoolean(false);
+    Runnable sidebarReopenRunnable;
+    View screenshotFlashView;
+    TextView afkClockView, afkBatView;
 
-    private LinearLayout winBarView;
-    private boolean winBarMini = false;
-    private volatile String activeFloatingPkg = "";
-    private volatile String lastGameBannerPkg = "";
-    private volatile int bannerNonGameTicks = 0;
-    private volatile long lastGameBannerShownMs = 0L;
-    private volatile String lastGameBannerShownPkg = "";
-    private volatile String lastShieldedFgPkg = "";
-    private GameLaunchBannerOverlay gameLaunchBanner;
-    private GameSessionSummaryOverlay gameSessionSummary;
-    private volatile long sessionStartMs = 0L;
-    private volatile int sessionStartBatPct = -1;
-    private volatile int sessionLastBatPct = -1;
-    private volatile long sessionFpsSum = 0L;
-    private volatile int sessionFpsCount = 0;
-    private volatile int sessionMinLow1 = 0;
-    private volatile int sessionPeakCpu = 0;
-    private volatile int sessionPeakBat = 0;
-    private boolean handleDraggedByUser = false;
-    private volatile boolean resDownscaled = false;
-    private volatile boolean bgFrozen = false;
+    LinearLayout winBarView;
+    boolean winBarMini = false;
+    volatile String activeFloatingPkg = "";
+    volatile String lastGameBannerPkg = "";
+    volatile int bannerNonGameTicks = 0;
+    volatile long lastGameBannerShownMs = 0L;
+    volatile String lastGameBannerShownPkg = "";
+    volatile String lastShieldedFgPkg = "";
+    GameLaunchBannerOverlay gameLaunchBanner;
+    GameSessionSummaryOverlay gameSessionSummary;
+    volatile long sessionStartMs = 0L;
+    volatile int sessionStartBatPct = -1;
+    volatile int sessionLastBatPct = -1;
+    volatile long sessionFpsSum = 0L;
+    volatile int sessionFpsCount = 0;
+    volatile int sessionMinLow1 = 0;
+    volatile int sessionPeakCpu = 0;
+    volatile int sessionPeakBat = 0;
+    boolean handleDraggedByUser = false;
+    volatile boolean resDownscaled = false;
+    volatile boolean bgFrozen = false;
 
-    private volatile boolean wantHud = false;
-    private volatile boolean wantSidebar = false;
-    private volatile boolean sidebarOpen = false;
-    private boolean dockRight = false;
-    private volatile boolean dndBlocked = false;
-    private volatile boolean brightLocked = false;
-    private volatile boolean fpsStabilityOn = false;
-    private boolean brightnessOpen = false;
-    private boolean appTrayOpen = false;
-    private boolean appPickerMode = false;
-    private volatile boolean fpsTrackingActive = false;
-    private volatile boolean fgStarted = false;
-    private volatile boolean isRooted = false;
-    private volatile boolean rootProbeSettled = false;
-    private int currentAccentColor = COL_ACCENT_BAL;
+    volatile boolean wantHud = false;
+    volatile boolean wantSidebar = false;
+    volatile boolean sidebarOpen = false;
+    boolean dockRight = false;
+    volatile boolean dndBlocked = false;
+    volatile boolean brightLocked = false;
+    volatile boolean fpsStabilityOn = false;
+    boolean brightnessOpen = false;
+    boolean appTrayOpen = false;
+    boolean appPickerMode = false;
+    volatile boolean fpsTrackingActive = false;
+    volatile boolean fgStarted = false;
+    volatile boolean isRooted = false;
+    volatile boolean rootProbeSettled = false;
+    int currentAccentColor = COL_ACCENT_BAL;
 
-    private final List<WheelAction> wheelActions = new ArrayList<>();
+    final List<WheelAction> wheelActions = new ArrayList<>();
 
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private HandlerThread workerThread;
-    private volatile Handler bgHandler;
-    private volatile boolean serviceDestroyed = false;
+    final Handler handler = new Handler(Looper.getMainLooper());
+    HandlerThread workerThread;
+    volatile Handler bgHandler;
+    volatile boolean serviceDestroyed = false;
 
-    private void postBg(Runnable r) {
+    void postBg(Runnable r) {
         Handler h = bgHandler;
         if (h != null && r != null && !serviceDestroyed) {
             h.post(r);
         }
     }
 
-    private final Runnable fadeHandleTask = () -> {
+    final Runnable fadeHandleTask = () -> {
         if (edgeHandlePill != null && !sidebarOpen) {
             edgeHandlePill.animate().alpha(0.68f).setDuration(320L).start();
         }
     };
 
-    private volatile int currentFps = 0;
-    private volatile int currentFpsLow1 = 0;
-    private volatile int fpsMissCount = 0;
-    private volatile long winBarShownAtMs = 0L;
+    volatile int currentFps = 0;
+    volatile int currentFpsLow1 = 0;
+    volatile int fpsMissCount = 0;
+    volatile long winBarShownAtMs = 0L;
 
-    private int readKernelFpsIfRoot(String knownFg) {
+    int readKernelFpsIfRoot(String knownFg) {
         boolean shz = com.ilmi.termon.core.ShizukuBridge.isReady();
         if (!isRooted && !shz) {
             fpsIsKernelReal = false;
@@ -405,7 +408,7 @@ public class FloatingMonitorService extends Service {
         return -1;
     }
 
-    private int parseFpsNumber(String raw) {
+    int parseFpsNumber(String raw) {
         if (raw == null) return -1;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,3})(?:\\.\\d+)?").matcher(raw);
         if (m.find()) {
@@ -416,7 +419,7 @@ public class FloatingMonitorService extends Service {
         return -1;
     }
 
-    private void loadIconAsync(final String pkg, final ImageView target, final int sizeDp) {
+    void loadIconAsync(final String pkg, final ImageView target, final int sizeDp) {
         if (pkg == null || target == null) return;
         target.setTag(pkg);
         Bitmap cached = iconCache.get(pkg);
@@ -450,7 +453,7 @@ public class FloatingMonitorService extends Service {
         });
     }
 
-    private static class WheelAction {
+    static class WheelAction {
         final String id;
         final String title;
         final int iconRes;
@@ -475,7 +478,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private static class AppEntry {
+    static class AppEntry {
         final String pkg;
         final String label;
         AppEntry(String pkg, String label) {
@@ -586,7 +589,7 @@ public class FloatingMonitorService extends Service {
         scheduleTelemetryTick();
     }
 
-    private final android.content.BroadcastReceiver surfaceSyncReceiver = new android.content.BroadcastReceiver() {
+    final android.content.BroadcastReceiver surfaceSyncReceiver = new android.content.BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             handler.post(() -> {
@@ -599,8 +602,8 @@ public class FloatingMonitorService extends Service {
         }
     };
 
-    private volatile Runnable telemetryTickRunnable;
-    private final android.content.BroadcastReceiver screenOnReceiver = new android.content.BroadcastReceiver() {
+    volatile Runnable telemetryTickRunnable;
+    final android.content.BroadcastReceiver screenOnReceiver = new android.content.BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (serviceDestroyed) return;
@@ -613,7 +616,7 @@ public class FloatingMonitorService extends Service {
         }
     };
 
-    private void updateFpsTrackingState() {
+    void updateFpsTrackingState() {
         if (wantHud && rootProbeSettled && !isRooted && !com.ilmi.termon.core.ShizukuBridge.isReady()) {
             wantHud = false;
             hudRunning = false;
@@ -710,7 +713,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void createChannel() {
+    void createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(CHANNEL_ID, "Termon Overlay", NotificationManager.IMPORTANCE_LOW);
             NotificationChannel alertCh = new NotificationChannel(THERMAL_ALERT_CHANNEL_ID, Lang.t(this, "Termon Thermal Alerts", "Peringatan Suhu Termon"), NotificationManager.IMPORTANCE_HIGH);
@@ -722,7 +725,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void maybeNotifyThermalAlert(int cpuTemp) {
+    void maybeNotifyThermalAlert(int cpuTemp) {
         if (cpuTemp <= 0 || serviceDestroyed) return;
         int limit = ProfileState.getThermalAlertLimit(this);
         if (limit <= 0 || cpuTemp < limit) return;
@@ -748,7 +751,7 @@ public class FloatingMonitorService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    private Notification buildNotification() {
+    Notification buildNotification() {
         return new NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(Lang.t(this, "Game Sidebar active", "Panel Pintasan Game aktif"))
             .setContentText(Lang.t(this, "FPS HUD and screen shortcuts are running in the background", "HUD FPS dan pintasan layar berjalan di latar belakang"))
@@ -757,25 +760,25 @@ public class FloatingMonitorService extends Service {
             .build();
     }
 
-    private int dp(float v) {
+    int dp(float v) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
-    private float sp(float v) {
+    float sp(float v) {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, getResources().getDisplayMetrics());
     }
 
-    private int overlayType() {
+    int overlayType() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
             : WindowManager.LayoutParams.TYPE_PHONE;
     }
 
-    private boolean canDrawOverlayNow() {
+    boolean canDrawOverlayNow() {
         return windowManager != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this));
     }
 
-    private int[] getSafeOverlayInsets() {
+    int[] getSafeOverlayInsets() {
         int left = 0;
         int top = 0;
         int right = 0;
@@ -795,7 +798,7 @@ public class FloatingMonitorService extends Service {
         return new int[]{left, top, right, bottom};
     }
 
-    private int[] getDisplayCutoutInsets() {
+    int[] getDisplayCutoutInsets() {
         int left = 0, top = 0, right = 0, bottom = 0;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && windowManager != null) {
@@ -810,7 +813,7 @@ public class FloatingMonitorService extends Service {
         return new int[]{left, top, right, bottom};
     }
 
-    private int[] getRealScreenSize() {
+    int[] getRealScreenSize() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && windowManager != null) {
                 android.graphics.Rect b = windowManager.getMaximumWindowMetrics().getBounds();
@@ -830,13 +833,13 @@ public class FloatingMonitorService extends Service {
         return new int[]{dm.widthPixels, dm.heightPixels};
     }
 
-    private void applyCutoutEdge(WindowManager.LayoutParams lp) {
+    void applyCutoutEdge(WindowManager.LayoutParams lp) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
     }
 
-    private GradientDrawable roundedBox(int fill, int stroke, float radiusDp) {
+    GradientDrawable roundedBox(int fill, int stroke, float radiusDp) {
         GradientDrawable gd = new GradientDrawable();
         gd.setColor(fill);
         gd.setCornerRadius(dp(radiusDp));
@@ -844,11 +847,11 @@ public class FloatingMonitorService extends Service {
         return gd;
     }
 
-    private int withAlpha(int color, int alpha0to255) {
+    int withAlpha(int color, int alpha0to255) {
         return (color & 0x00FFFFFF) | ((Math.max(0, Math.min(255, alpha0to255))) << 24);
     }
 
-    private int activeModeSlot() {
+    int activeModeSlot() {
         if (ProfileState.isSmartModeEnabled(this)) return 0;
         int m = ProfileState.getMode(this);
         if (m == ProfileState.MODE_COOL) return 1;
@@ -856,7 +859,7 @@ public class FloatingMonitorService extends Service {
         return 2;
     }
 
-    private int accentForSlot(int slot) {
+    int accentForSlot(int slot) {
         if (slot == 0) return COL_ACCENT_SMART;
         if (slot == 1) return COL_ACCENT_ECO;
         if (slot == 3) return COL_ACCENT_TURBO;
@@ -864,7 +867,7 @@ public class FloatingMonitorService extends Service {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private void attachBounce(View v) {
+    void attachBounce(View v) {
         v.setOnTouchListener((view, ev) -> {
             int act = ev.getActionMasked();
             if (act == MotionEvent.ACTION_DOWN) {
@@ -876,7 +879,7 @@ public class FloatingMonitorService extends Service {
         });
     }
 
-    private LinearLayout buildMetricSlot(int iconRes, boolean first) {
+    LinearLayout buildMetricSlot(int iconRes, boolean first) {
         LinearLayout slot = new LinearLayout(this);
         slot.setOrientation(LinearLayout.HORIZONTAL);
         slot.setGravity(Gravity.CENTER_VERTICAL);
@@ -907,7 +910,7 @@ public class FloatingMonitorService extends Service {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private void ensureHudShown() {
+    void ensureHudShown() {
         if (hudView != null || !canDrawOverlayNow()) return;
 
         hudView = new LinearLayout(this);
@@ -944,7 +947,7 @@ public class FloatingMonitorService extends Service {
         metricsExtra.addView(batSlot);
         hudView.addView(metricsExtra);
 
-        hudChevron = new ChevronIconView(this);
+        hudChevron = new FloatingOverlayViews.ChevronIconView(this);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(12), dp(14));
         clp.leftMargin = dp(5);
         hudChevron.setLayoutParams(clp);
@@ -1011,7 +1014,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void clearHudViewRefs() {
+    void clearHudViewRefs() {
         hudView = null;
         metricsExtra = null;
         tvFps = null;
@@ -1025,7 +1028,7 @@ public class FloatingMonitorService extends Service {
         hudChevron = null;
     }
 
-    private void removeHud() {
+    void removeHud() {
         View hv = hudView;
         clearHudViewRefs();
         if (hv != null) {
@@ -1034,7 +1037,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void clampHudCoords() {
+    void clampHudCoords() {
         if (hudParams == null) return;
         int[] realSz = getRealScreenSize();
         int[] safeIns = getSafeOverlayInsets();
@@ -1048,7 +1051,7 @@ public class FloatingMonitorService extends Service {
         hudParams.y = Math.max(minY, Math.min(maxY, hudParams.y));
     }
 
-    private void toggleHudCollapse() {
+    void toggleHudCollapse() {
         collapsed = !collapsed;
         if (hudChevron != null) hudChevron.setPointRight(collapsed);
         if (metricsExtra != null) {
@@ -1084,7 +1087,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void styleEdgeHandlePill() {
+    void styleEdgeHandlePill() {
         if (edgeHandlePill == null) return;
         float r = dp(8);
         GradientDrawable pillBg = new GradientDrawable();
@@ -1103,7 +1106,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void scheduleHandleIdleFade() {
+    void scheduleHandleIdleFade() {
         handler.removeCallbacks(fadeHandleTask);
         if (edgeHandlePill != null) {
             edgeHandlePill.animate().alpha(0.92f).setDuration(140L).start();
@@ -1112,7 +1115,7 @@ public class FloatingMonitorService extends Service {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private void ensureEdgeHandleShown() {
+    void ensureEdgeHandleShown() {
         if (!canDrawOverlayNow()) return;
         if (edgeHandleView != null) {
             updateHandleGravity();
@@ -1218,14 +1221,14 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private boolean isLandscapeNow() {
+    boolean isLandscapeNow() {
         android.content.res.Configuration cfg = getResources().getConfiguration();
         if (cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) return true;
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         return dm.widthPixels > dm.heightPixels;
     }
 
-    private int computeHandleYForCurrentOrientation() {
+    int computeHandleYForCurrentOrientation() {
         boolean land = isLandscapeNow();
         int screenH = getResources().getDisplayMetrics().heightPixels;
         int minY = land ? dp(12) : dp(56);
@@ -1237,7 +1240,7 @@ public class FloatingMonitorService extends Service {
         return Math.max(minY, Math.min(maxY, target));
     }
 
-    private void saveHandleYForCurrentOrientation(int yPx) {
+    void saveHandleYForCurrentOrientation(int yPx) {
         boolean land = isLandscapeNow();
         getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE).edit().putInt(land ? "handle_y_land" : "handle_y_port", yPx).apply();
     }
@@ -1277,7 +1280,7 @@ public class FloatingMonitorService extends Service {
         });
     }
 
-    private void updateHandleGravity() {
+    void updateHandleGravity() {
         if (edgeHandleView == null || handleParams == null) return;
         handleParams.gravity = Gravity.TOP | (dockRight ? Gravity.END : Gravity.START);
         handleParams.x = 0;
@@ -1291,212 +1294,11 @@ public class FloatingMonitorService extends Service {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private void showMacWindowBar(String pkg, String appLabel, Rect bounds) {
-        if (!canDrawOverlayNow()) return;
-        winBarShownAtMs = System.currentTimeMillis();
-        removeMacWindowBar();
-        activeFloatingPkg = pkg;
-        winBarMini = false;
-
-        int barW = Math.max(dp(220), bounds != null ? bounds.width() : dp(260));
-        int barH = dp(36);
-
-        winBarView = new LinearLayout(this);
-        winBarView.setOrientation(LinearLayout.HORIZONTAL);
-        winBarView.setGravity(Gravity.CENTER_VERTICAL);
-        winBarView.setPadding(dp(11), 0, dp(10), 0);
-        winBarView.setBackground(roundedBox(0xF210151F, 0x33FFFFFF, 14f));
-
-        View btnClose = buildTrafficDot(0xFFFF5F56);
-        btnClose.setOnClickListener(v -> {
-            HapticFeedback.tap(v);
-            final String target = activeFloatingPkg;
-            removeMacWindowBar();
-            if (!target.isEmpty() && target.matches("^[a-zA-Z0-9._]+$") && (isRooted || com.ilmi.termon.core.ShizukuBridge.isReady())) {
-                postBg(() -> {
-                    if (isRooted) SecurityToolkit.runRootCmd("am force-stop " + target + " 2>/dev/null; true");
-                    else com.ilmi.termon.core.ShizukuBridge.exec("am force-stop " + target + " 2>/dev/null; true");
-                });
-            } else {
-                try {
-                    Intent home = new Intent(Intent.ACTION_MAIN);
-                    home.addCategory(Intent.CATEGORY_HOME);
-                    home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(home);
-                } catch (Throwable ignored) {}
-            }
-        });
-
-        View btnMin = buildTrafficDot(0xFFFFBD2E);
-        btnMin.setOnClickListener(v -> {
-            HapticFeedback.tap(v);
-            toggleMacBarCompact();
-        });
-
-        View btnMax = buildTrafficDot(0xFF27C93F);
-        btnMax.setOnClickListener(v -> {
-            HapticFeedback.tap(v);
-            final String target = activeFloatingPkg;
-            removeMacWindowBar();
-            if (!target.isEmpty()) {
-                AntiFpsDropEngine.launchFullscreenApp(this, target);
-            }
-        });
-
-        winBarView.addView(btnClose);
-        winBarView.addView(btnMin);
-        winBarView.addView(btnMax);
-
-        LinearLayout titleWrap = new LinearLayout(this);
-        titleWrap.setOrientation(LinearLayout.HORIZONTAL);
-        titleWrap.setGravity(Gravity.CENTER);
-        titleWrap.setTag("win_bar_title_wrap");
-        LinearLayout.LayoutParams twlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-        twlp.leftMargin = dp(4);
-        twlp.rightMargin = dp(4);
-        titleWrap.setLayoutParams(twlp);
-
-        try {
-            Drawable ic = getPackageManager().getApplicationIcon(pkg);
-            ImageView appIv = new ImageView(this);
-            appIv.setImageDrawable(ic);
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(15), dp(15));
-            ilp.rightMargin = dp(6);
-            appIv.setLayoutParams(ilp);
-            titleWrap.addView(appIv);
-        } catch (Throwable ignored) {}
-
-        TextView tvTitle = new TextView(this);
-        tvTitle.setText(appLabel);
-        tvTitle.setTextColor(COL_TEXT_PRI);
-        tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f);
-        tvTitle.setTypeface(null, Typeface.BOLD);
-        tvTitle.setMaxLines(1);
-        tvTitle.setEllipsize(TextUtils.TruncateAt.END);
-        titleWrap.addView(tvTitle);
-        winBarView.addView(titleWrap);
-
-        TextView grip = new TextView(this);
-        grip.setText("⠿");
-        grip.setTextColor(0x8094A3B8);
-        grip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
-        grip.setTag("win_bar_grip");
-        winBarView.addView(grip);
-
-        winBarParams = new WindowManager.LayoutParams(
-            barW,
-            barH,
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        );
-        applyCutoutEdge(winBarParams);
-        int[] wbSafe = getSafeOverlayInsets();
-        android.util.DisplayMetrics wbDm = getResources().getDisplayMetrics();
-        int initMinX = Math.max(dp(4), wbSafe[0] + dp(4));
-        int initMaxX = Math.max(initMinX, wbDm.widthPixels - wbSafe[2] - barW - dp(4));
-        int initMinY = Math.max(dp(10), wbSafe[1] + dp(4));
-        int initMaxY = Math.max(initMinY, wbDm.heightPixels - wbSafe[3] - barH - dp(4));
-        winBarParams.gravity = Gravity.TOP | Gravity.START;
-        winBarParams.x = Math.max(initMinX, Math.min(initMaxX, bounds != null ? bounds.left : dp(28)));
-        winBarParams.y = Math.max(initMinY, Math.min(initMaxY, bounds != null ? (bounds.top - barH - dp(6)) : dp(42)));
-
-        winBarView.setOnTouchListener(new View.OnTouchListener() {
-            private int ix, iy, minX, maxX, minY, maxY;
-            private float tx, ty;
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN: {
-                        int[] ins = getSafeOverlayInsets();
-                        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-                        int curW = winBarView != null && winBarView.getWidth() > 0 ? winBarView.getWidth() : barW;
-                        int curH = winBarView != null && winBarView.getHeight() > 0 ? winBarView.getHeight() : barH;
-                        minX = Math.max(dp(4), ins[0] + dp(4));
-                        maxX = Math.max(minX, dm.widthPixels - ins[2] - curW - dp(4));
-                        minY = Math.max(dp(8), ins[1] + dp(4));
-                        maxY = Math.max(minY, dm.heightPixels - ins[3] - curH - dp(4));
-                        ix = winBarParams.x;
-                        iy = winBarParams.y;
-                        tx = e.getRawX();
-                        ty = e.getRawY();
-                        return true;
-                    }
-                    case MotionEvent.ACTION_MOVE:
-                        winBarParams.x = Math.max(minX, Math.min(maxX, ix + Math.round(e.getRawX() - tx)));
-                        winBarParams.y = Math.max(minY, Math.min(maxY, iy + Math.round(e.getRawY() - ty)));
-                        try { if (winBarView != null && winBarView.isAttachedToWindow()) windowManager.updateViewLayout(winBarView, winBarParams); } catch (Throwable ignored) {}
-                        return true;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        return true;
-                }
-                return false;
-            }
-        });
-
-        try {
-            windowManager.addView(winBarView, winBarParams);
-            winBarView.setAlpha(0f);
-            winBarView.setScaleX(0.94f);
-            winBarView.setScaleY(0.94f);
-            winBarView.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220L).setInterpolator(MAC_SPRING).start();
-        } catch (Throwable ignored) {
-            winBarView = null;
-        }
-    }
-
-    private View buildTrafficDot(int color) {
-        FrameLayout hit = new FrameLayout(this);
-        hit.setLayoutParams(new LinearLayout.LayoutParams(dp(32), dp(32)));
-        View dot = new View(this);
-        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(10.5f), dp(10.5f));
-        dlp.gravity = Gravity.CENTER;
-        dot.setLayoutParams(dlp);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(color);
-        dot.setBackground(bg);
-        hit.addView(dot);
-        attachBounce(hit);
-        return hit;
-    }
-
-    private void toggleMacBarCompact() {
-        if (winBarView == null || winBarParams == null) return;
-        winBarMini = !winBarMini;
-        View titleWrap = winBarView.findViewWithTag("win_bar_title_wrap");
-        View grip = winBarView.findViewWithTag("win_bar_grip");
-        if (titleWrap != null) titleWrap.setVisibility(winBarMini ? View.GONE : View.VISIBLE);
-        if (grip != null) grip.setVisibility(winBarMini ? View.GONE : View.VISIBLE);
-        winBarParams.width = winBarMini ? WindowManager.LayoutParams.WRAP_CONTENT : Math.max(dp(210), AntiFpsDropEngine.computeFreeformBounds(this).width());
-        try { windowManager.updateViewLayout(winBarView, winBarParams); } catch (Throwable ignored) {}
-    }
-
-    private void removeGameLaunchBanner() {
-        if (gameLaunchBanner != null) gameLaunchBanner.dismiss();
-    }
-
-    private void showCyberGameLaunchBanner(final String pkg, final int cpuPctNow, final int ramPctNow) {
-        if (serviceDestroyed || windowManager == null) return;
-        if (gameLaunchBanner == null) {
-            gameLaunchBanner = new GameLaunchBannerOverlay(this, windowManager, handler);
-        }
-        gameLaunchBanner.show(pkg, activeModeSlot(), isRooted, cpuPctNow, ramPctNow, overlayType());
-    }
-
-    private void removeMacWindowBar() {
-        View wb = winBarView;
-        winBarView = null;
-        if (wb != null) {
-            try { wb.animate().cancel(); } catch (Throwable ignored) {}
-            try { if (windowManager != null && wb.isAttachedToWindow()) windowManager.removeView(wb); } catch (Throwable ignored) {}
-        }
-        activeFloatingPkg = "";
-        winBarMini = false;
-    }
-
-    private int resolveDeviceMaxBrightness() {
+    void showMacWindowBar(String pkg, String appLabel, Rect bounds) { macBarController.showMacWindowBar(pkg, appLabel, bounds); }
+    void removeGameLaunchBanner() { macBarController.removeGameLaunchBanner(); }
+    void showCyberGameLaunchBanner(final String pkg, final int cpuPctNow, final int ramPctNow) { macBarController.showCyberGameLaunchBanner(pkg, cpuPctNow, ramPctNow); }
+    void removeMacWindowBar() { macBarController.removeMacWindowBar(); }
+    int resolveDeviceMaxBrightness() {
         int maxB = 255;
         try {
             int resId = android.content.res.Resources.getSystem().getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android");
@@ -1517,20 +1319,20 @@ public class FloatingMonitorService extends Service {
         return maxB;
     }
 
-    private int sliderToBrightness(int progress) {
+    int sliderToBrightness(int progress) {
         int minB = Math.max(4, Math.round(maxDeviceBrightness * 0.02f));
         double norm = Math.max(0.0, Math.min(1.0, progress / 1000.0));
         double curved = Math.pow(norm, 1.8);
         return Math.max(minB, Math.min(maxDeviceBrightness, minB + (int) Math.round(curved * (maxDeviceBrightness - minB))));
     }
 
-    private int brightnessToSlider(int bri) {
+    int brightnessToSlider(int bri) {
         int minB = Math.max(4, Math.round(maxDeviceBrightness * 0.02f));
         double norm = Math.max(0.0, Math.min(1.0, (bri - minB) / (double) Math.max(1, maxDeviceBrightness - minB)));
         return Math.max(0, Math.min(1000, (int) Math.round(Math.pow(norm, 1.0 / 1.8) * 1000.0)));
     }
 
-    private void syncBrightnessFromSystem(boolean animate) {
+    void syncBrightnessFromSystem(boolean animate) {
         if (sbBrightSeek == null || userDraggingBrightness) return;
         if ((SystemClock.uptimeMillis() - lastSidebarBrightWriteMs) < 350L) return;
         try {
@@ -1565,7 +1367,7 @@ public class FloatingMonitorService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    private void registerBrightnessObserver() {
+    void registerBrightnessObserver() {
         unregisterBrightnessObserver();
         try {
             brightnessObserver = new android.database.ContentObserver(handler) {
@@ -1583,7 +1385,7 @@ public class FloatingMonitorService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    private void unregisterBrightnessObserver() {
+    void unregisterBrightnessObserver() {
         if (brightnessObserver != null) {
             try {
                 getContentResolver().unregisterContentObserver(brightnessObserver);
@@ -1592,7 +1394,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void setSystemLowPowerMode(boolean enable) {
+    void setSystemLowPowerMode(boolean enable) {
         final String val = enable ? "1" : "0";
         if (isRooted || com.ilmi.termon.core.ShizukuBridge.isReady()) {
             Runnable task = () -> {
@@ -1615,7 +1417,7 @@ public class FloatingMonitorService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    private void prewarmAppListAsync() {
+    void prewarmAppListAsync() {
         if (cachedAllApps != null || appsLoading || bgHandler == null) return;
         appsLoading = true;
         postBg(() -> {
@@ -1644,7 +1446,7 @@ public class FloatingMonitorService extends Service {
         });
     }
 
-    private void launchScreenRecordWithAudio(int audioMode) {
+    void launchScreenRecordWithAudio(int audioMode) {
         getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE).edit().putInt("rec_audio_mode", audioMode).apply();
         closeGameSidebarPanel();
         if (ScreenRecordService.hasCachedProjectionToken()) {
@@ -1661,905 +1463,29 @@ public class FloatingMonitorService extends Service {
         }, 200L);
     }
 
-    private void saveCrosshairPrefs() {
-        getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE).edit()
-            .putInt("crosshair_mode", crosshairMode)
-            .putInt("crosshair_color", crosshairColorIdx)
-            .putInt("crosshair_size", crosshairSizeIdx)
-            .putInt("crosshair_off_x", crosshairOffX)
-            .putInt("crosshair_off_y", crosshairOffY)
-            .apply();
-    }
-
-    private void applyCrosshairState() {
-        saveCrosshairPrefs();
-        if (crosshairMode == 0) {
-            removeCrosshairOverlay();
-        } else {
-            ensureCrosshairOverlay();
-        }
-        syncWheelStates();
-    }
-
-    private void ensureCrosshairOverlay() {
-        if (windowManager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return;
-        int col = CROSSHAIR_COLORS[Math.max(0, Math.min(CROSSHAIR_COLORS.length - 1, crosshairColorIdx))];
-        float sc = CROSSHAIR_SCALES[Math.max(0, Math.min(CROSSHAIR_SCALES.length - 1, crosshairSizeIdx))];
-        if (crosshairOverlayView == null) {
-            CrosshairView cv = new CrosshairView(this);
-            cv.configure(crosshairMode, col, sc);
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                dp(48), dp(48),
-                overlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT
-            );
-            lp.gravity = Gravity.CENTER;
-            lp.x = dp(crosshairOffX);
-            lp.y = dp(crosshairOffY);
-            applyCutoutEdge(lp);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                lp.setFitInsetsTypes(0);
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                lp.alpha = 0.78f;
-            }
-            try {
-                windowManager.addView(cv, lp);
-                crosshairOverlayView = cv;
-                crosshairLp = lp;
-            } catch (Throwable ignored) {}
-        } else if (crosshairOverlayView instanceof CrosshairView) {
-            ((CrosshairView) crosshairOverlayView).configure(crosshairMode, col, sc);
-            if (crosshairLp != null) {
-                crosshairLp.x = dp(crosshairOffX);
-                crosshairLp.y = dp(crosshairOffY);
-                try { windowManager.updateViewLayout(crosshairOverlayView, crosshairLp); } catch (Throwable ignored) {}
-            }
-        }
-    }
-
-    private void removeCrosshairOverlay() {
-        if (crosshairOverlayView != null && windowManager != null) {
-            try { windowManager.removeView(crosshairOverlayView); } catch (Throwable ignored) {}
-            crosshairOverlayView = null;
-            crosshairLp = null;
-        }
-    }
-
-    private void openCrosshairPicker() {
-        if (sidebarScrimView == null) {
-            crosshairMode = (crosshairMode + 1) % CROSSHAIR_STYLE_NAMES.length;
-            applyCrosshairState();
-            return;
-        }
-        if (activeAudioPicker != null) {
-            dismissAudioPicker(true);
-            return;
-        }
-        setSidebarShellVisible(false);
-
-        final FrameLayout scrim = (FrameLayout) sidebarScrimView;
-        final ChamferedPopupContainer pop = new ChamferedPopupContainer(this);
-        pop.setAccentColor(CROSSHAIR_COLORS[crosshairColorIdx]);
-        pop.setOrientation(LinearLayout.VERTICAL);
-        pop.setPadding(dp(15), dp(13), dp(15), dp(14));
-        pop.setClickable(true);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(286), ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.CENTER;
-        pop.setLayoutParams(lp);
-
-        LinearLayout hdr = new LinearLayout(this);
-        hdr.setOrientation(LinearLayout.HORIZONTAL);
-        hdr.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.bottomMargin = dp(10);
-        hdr.setLayoutParams(hlp);
-
-        TextView title = new TextView(this);
-        title.setText("Crosshair Pro");
-        title.setTextColor(0xFFF4F7FB);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        hdr.addView(title);
-
-        FrameLayout btnClose = new FrameLayout(this);
-        btnClose.setBackground(roundedBox(0x18FFFFFF, 0x30FFFFFF, 8f));
-        btnClose.setLayoutParams(new LinearLayout.LayoutParams(dp(28), dp(28)));
-        ImageView xIc = new ImageView(this);
-        xIc.setImageResource(R.drawable.ic_close_small);
-        xIc.setColorFilter(0xFFD8E4F0);
-        FrameLayout.LayoutParams xilp = new FrameLayout.LayoutParams(dp(14), dp(14));
-        xilp.gravity = Gravity.CENTER;
-        xIc.setLayoutParams(xilp);
-        btnClose.addView(xIc);
-        attachBounce(btnClose);
-        btnClose.setOnClickListener(v -> {
-            HapticFeedback.tap(v);
-            dismissAudioPicker(true);
-        });
-        hdr.addView(btnClose);
-        pop.addView(hdr);
-
-        final TextView[] styleBtns = new TextView[CROSSHAIR_STYLE_NAMES.length];
-        LinearLayout styleRow1 = new LinearLayout(this);
-        styleRow1.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams srlp1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        srlp1.bottomMargin = dp(6);
-        styleRow1.setLayoutParams(srlp1);
-        LinearLayout styleRow2 = new LinearLayout(this);
-        styleRow2.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams srlp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        srlp2.bottomMargin = dp(10);
-        styleRow2.setLayoutParams(srlp2);
-
-        final Runnable[] refreshUiRef = new Runnable[1];
-        for (int i = 0; i < CROSSHAIR_STYLE_NAMES.length; i++) {
-            final int idx = i;
-            TextView b = new TextView(this);
-            b.setText(i == 0 ? Lang.t(this, "Off", "Mati") : CROSSHAIR_STYLE_NAMES[i]);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            b.setTypeface(Typeface.DEFAULT_BOLD);
-            b.setGravity(Gravity.CENTER);
-            b.setPadding(dp(4), dp(8), dp(4), dp(8));
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i % 3 != 2) blp.rightMargin = dp(6);
-            b.setLayoutParams(blp);
-            attachBounce(b);
-            b.setOnClickListener(v -> {
-                HapticFeedback.tap(v);
-                crosshairMode = idx;
-                applyCrosshairState();
-                if (refreshUiRef[0] != null) refreshUiRef[0].run();
-            });
-            styleBtns[i] = b;
-            if (i < 3) styleRow1.addView(b); else styleRow2.addView(b);
-        }
-        pop.addView(styleRow1);
-        pop.addView(styleRow2);
-
-        LinearLayout colorRow = new LinearLayout(this);
-        colorRow.setOrientation(LinearLayout.HORIZONTAL);
-        colorRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams crlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        crlp.bottomMargin = dp(10);
-        colorRow.setLayoutParams(crlp);
-        final View[] colorDots = new View[CROSSHAIR_COLORS.length];
-        for (int i = 0; i < CROSSHAIR_COLORS.length; i++) {
-            final int ci = i;
-            FrameLayout wrap = new FrameLayout(this);
-            LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, dp(32), 1f);
-            wrap.setLayoutParams(wlp);
-            View dot = new View(this);
-            FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(dp(24), dp(24));
-            dlp.gravity = Gravity.CENTER;
-            dot.setLayoutParams(dlp);
-            wrap.addView(dot);
-            attachBounce(wrap);
-            wrap.setOnClickListener(v -> {
-                HapticFeedback.tap(v);
-                crosshairColorIdx = ci;
-                if (crosshairMode == 0) crosshairMode = 1;
-                pop.setAccentColor(CROSSHAIR_COLORS[ci]);
-                applyCrosshairState();
-                if (refreshUiRef[0] != null) refreshUiRef[0].run();
-            });
-            colorDots[i] = dot;
-            colorRow.addView(wrap);
-        }
-        pop.addView(colorRow);
-
-        String[] sizeLabels = {Lang.t(this, "Small", "Kecil"), Lang.t(this, "Medium", "Sedang"), Lang.t(this, "Large", "Besar")};
-        final TextView[] sizeBtns = new TextView[3];
-        LinearLayout sizeRow = new LinearLayout(this);
-        sizeRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams szlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        szlp.bottomMargin = dp(10);
-        sizeRow.setLayoutParams(szlp);
-        for (int i = 0; i < 3; i++) {
-            final int si = i;
-            TextView b = new TextView(this);
-            b.setText(sizeLabels[i]);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            b.setTypeface(Typeface.DEFAULT_BOLD);
-            b.setGravity(Gravity.CENTER);
-            b.setPadding(dp(4), dp(7), dp(4), dp(7));
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i < 2) blp.rightMargin = dp(6);
-            b.setLayoutParams(blp);
-            attachBounce(b);
-            b.setOnClickListener(v -> {
-                HapticFeedback.tap(v);
-                crosshairSizeIdx = si;
-                if (crosshairMode == 0) crosshairMode = 1;
-                applyCrosshairState();
-                if (refreshUiRef[0] != null) refreshUiRef[0].run();
-            });
-            sizeBtns[i] = b;
-            sizeRow.addView(b);
-        }
-        pop.addView(sizeRow);
-
-        LinearLayout calRow = new LinearLayout(this);
-        calRow.setOrientation(LinearLayout.HORIZONTAL);
-        calRow.setGravity(Gravity.CENTER_VERTICAL);
-        String[] calLabels = {"←", "↑", "↓", "→", "0,0"};
-        int[][] calDelta = {{-1, 0}, {0, -1}, {0, 1}, {1, 0}, {0, 0}};
-        for (int i = 0; i < calLabels.length; i++) {
-            final int idx = i;
-            TextView b = new TextView(this);
-            b.setText(calLabels[i]);
-            b.setTextColor(0xFFD8E4F0);
-            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-            b.setTypeface(Typeface.DEFAULT_BOLD);
-            b.setGravity(Gravity.CENTER);
-            b.setPadding(dp(2), dp(7), dp(2), dp(7));
-            b.setBackground(roundedBox(0x16FFFFFF, 0x30FFFFFF, 7f));
-            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i < calLabels.length - 1) blp.rightMargin = dp(5);
-            b.setLayoutParams(blp);
-            attachBounce(b);
-            b.setOnClickListener(v -> {
-                HapticFeedback.tap(v);
-                if (idx == 4) {
-                    crosshairOffX = 0;
-                    crosshairOffY = 0;
-                } else {
-                    crosshairOffX = Math.max(-20, Math.min(20, crosshairOffX + calDelta[idx][0]));
-                    crosshairOffY = Math.max(-20, Math.min(20, crosshairOffY + calDelta[idx][1]));
-                }
-                if (crosshairMode == 0) crosshairMode = 1;
-                applyCrosshairState();
-            });
-            calRow.addView(b);
-        }
-        pop.addView(calRow);
-
-        refreshUiRef[0] = () -> {
-            int ac = CROSSHAIR_COLORS[crosshairColorIdx];
-            for (int i = 0; i < styleBtns.length; i++) {
-                boolean sel = (i == crosshairMode);
-                styleBtns[i].setBackground(roundedBox(sel ? (0x28000000 | (ac & 0x00FFFFFF)) : 0x14FFFFFF, sel ? ac : 0x26FFFFFF, 8f));
-                styleBtns[i].setTextColor(sel ? ac : 0xFFC8D4E3);
-            }
-            for (int i = 0; i < colorDots.length; i++) {
-                boolean sel = (i == crosshairColorIdx);
-                colorDots[i].setBackground(roundedBox(CROSSHAIR_COLORS[i], sel ? 0xFFFFFFFF : 0x44000000, 12f));
-                colorDots[i].setScaleX(sel ? 1.16f : 0.92f);
-                colorDots[i].setScaleY(sel ? 1.16f : 0.92f);
-            }
-            for (int i = 0; i < sizeBtns.length; i++) {
-                boolean sel = (i == crosshairSizeIdx);
-                sizeBtns[i].setBackground(roundedBox(sel ? 0x2800E5FF : 0x14FFFFFF, sel ? 0xFF00E5FF : 0x26FFFFFF, 8f));
-                sizeBtns[i].setTextColor(sel ? 0xFF00E5FF : 0xFFC8D4E3);
-            }
-        };
-        refreshUiRef[0].run();
-
-        scrim.addView(pop);
-        activeAudioPicker = pop;
-        pop.setAlpha(0f);
-        pop.setScaleX(0.92f);
-        pop.setScaleY(0.92f);
-        pop.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(150L).start();
-    }
-
-    private void releaseAudioEq() {
-        android.media.audiofx.Equalizer eq = gameEqualizer;
-        gameEqualizer = null;
-        if (eq != null) {
-            try { eq.setEnabled(false); } catch (Throwable ignored) {}
-            try { eq.release(); } catch (Throwable ignored) {}
-        }
-        android.media.audiofx.LoudnessEnhancer le = gameLoudness;
-        gameLoudness = null;
-        if (le != null) {
-            try { le.setEnabled(false); } catch (Throwable ignored) {}
-            try { le.release(); } catch (Throwable ignored) {}
-        }
-    }
-
-    private void applyAudioEqMode(int mode) {
-        audioEqMode = Math.max(0, Math.min(AUDIO_EQ_NAMES.length - 1, mode));
-        getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE).edit().putInt("audio_eq_mode", audioEqMode).apply();
-        releaseAudioEq();
-        if (audioEqMode == 0) {
-            syncWheelStates();
-            return;
-        }
-        boolean applied = false;
-        try {
-            gameEqualizer = new android.media.audiofx.Equalizer(0, 0);
-            short bands = gameEqualizer.getNumberOfBands();
-            short[] range = gameEqualizer.getBandLevelRange();
-            if (bands <= 0 || range == null || range.length < 2) {
-                throw new IllegalStateException("eq_unsupported");
-            }
-            short minLv = range[0];
-            short maxLv = range[1];
-            for (short b = 0; b < bands; b++) {
-                int freqHz = gameEqualizer.getCenterFreq(b) / 1000;
-                int target = 0;
-                if (audioEqMode == 1) {
-                    if (freqHz < 250) target = (int) (minLv * 0.28f);
-                    else if (freqHz >= 1500 && freqHz <= 9000) target = (int) (maxLv * 0.72f);
-                    else if (freqHz > 9000) target = (int) (maxLv * 0.45f);
-                } else if (audioEqMode == 2) {
-                    if (freqHz <= 250) target = (int) (maxLv * 0.75f);
-                    else if (freqHz <= 600) target = (int) (maxLv * 0.35f);
-                } else if (audioEqMode == 3) {
-                    if (freqHz < 200) target = (int) (minLv * 0.20f);
-                    else if (freqHz >= 800 && freqHz <= 4200) target = (int) (maxLv * 0.68f);
-                }
-                short clamped = (short) Math.max(minLv, Math.min(maxLv, target));
-                gameEqualizer.setBandLevel(b, clamped);
-            }
-            gameEqualizer.setEnabled(true);
-            applied = true;
-        } catch (Throwable ignored) {
-            releaseAudioEq();
-        }
-        if (audioEqMode == 1) {
-            try {
-                gameLoudness = new android.media.audiofx.LoudnessEnhancer(0);
-                gameLoudness.setTargetGain(320);
-                gameLoudness.setEnabled(true);
-                applied = true;
-            } catch (Throwable ignored) {
-                try {
-                    if (gameLoudness != null) {
-                        gameLoudness.release();
-                        gameLoudness = null;
-                    }
-                } catch (Throwable ignored2) {}
-            }
-        }
-        if (!applied) {
-            audioEqMode = 0;
-            getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE).edit().putInt("audio_eq_mode", 0).apply();
-            android.widget.Toast.makeText(this, Lang.t(this, "Global Audio Equalizer is not supported on this ROM", "Audio Equalizer global tidak didukung ROM ini"), android.widget.Toast.LENGTH_SHORT).show();
-        }
-        syncWheelStates();
-    }
-
-    private void openAudioEqPicker() {
-        if (sidebarScrimView == null) return;
-        dismissAudioPicker(false);
-        final FrameLayout scrim = (FrameLayout) sidebarScrimView;
-        setSidebarShellVisible(false);
-
-        final ChamferedPopupContainer pop = new ChamferedPopupContainer(this);
-        pop.setAccentColor(currentAccentColor);
-        pop.setOrientation(LinearLayout.VERTICAL);
-        pop.setPadding(dp(16), dp(14), dp(16), dp(14));
-        pop.setClickable(true);
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(264), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        pop.setLayoutParams(plp);
-
-        TextView title = new TextView(this);
-        title.setText("Audio EQ · Footstep");
-        title.setTextColor(0xFFF8FAFC);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        pop.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText(Lang.t(this, "Enhance footsteps, gunshots, or team voice clarity", "Perjelas suara langkah kaki, tembakan, atau komunikasi tim"));
-        sub.setTextColor(0xFF94A3B8);
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = dp(2);
-        slp.bottomMargin = dp(10);
-        sub.setLayoutParams(slp);
-        pop.addView(sub);
-
-        final String[][] items = {
-            {Lang.t(this, "Normal (Off)", "Normal (Mati)"), Lang.t(this, "Original audio without boost", "Audio asli tanpa boost")},
-            {"Footstep FPS", Lang.t(this, "Boost 2-8 kHz for footsteps & gunshots", "Naikkan 2-8 kHz untuk langkah & tembakan")},
-            {"Bass Boost", Lang.t(this, "Fuller explosions & punchy effects", "Suara ledakan & efek lebih tebal")},
-            {Lang.t(this, "Vocal & Team", "Vokal & Tim"), Lang.t(this, "Clearer mic & team voice chat", "Suara mic & obrolan tim lebih jernih")}
-        };
-        for (int i = 0; i < items.length; i++) {
-            final int idx = i;
-            boolean sel = audioEqMode == idx;
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(dp(12), dp(9), dp(12), dp(9));
-            row.setBackground(roundedBox(sel ? withAlpha(currentAccentColor, 46) : 0x16FFFFFF, sel ? currentAccentColor : 0x30FFFFFF, 9f));
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = dp(7);
-            row.setLayoutParams(rlp);
-
-            TextView t1 = new TextView(this);
-            t1.setText(items[i][0]);
-            t1.setTextColor(sel ? currentAccentColor : 0xFFF1F5F9);
-            t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            t1.setTypeface(Typeface.DEFAULT_BOLD);
-            row.addView(t1);
-
-            TextView t2 = new TextView(this);
-            t2.setText(items[i][1]);
-            t2.setTextColor(0xFF94A3B8);
-            t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-            row.addView(t2);
-
-            attachBounce(row);
-            row.setOnClickListener(v -> {
-                HapticFeedback.tap(v);
-                applyAudioEqMode(idx);
-                dismissAudioPicker(true);
-            });
-            pop.addView(row);
-        }
-
-        scrim.addView(pop);
-        activeAudioPicker = pop;
-        pop.setAlpha(0f);
-        pop.setScaleX(0.92f);
-        pop.setScaleY(0.92f);
-        pop.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200L).setInterpolator(MAC_SPRING).start();
-    }
-
-    private void applyVisualFilterMode(int mode) {
-        visualFilterMode = Math.max(0, Math.min(VISUAL_FILTER_COLORS.length - 1, mode));
-        getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE).edit().putInt("visual_filter_mode", visualFilterMode).apply();
-        if (visualFilterMode == 0) {
-            removeVisualFilterOverlay();
-        } else if (!ensureVisualFilterOverlay()) {
-            visualFilterMode = 0;
-            getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE).edit().putInt("visual_filter_mode", 0).apply();
-        }
-        syncWheelStates();
-    }
-
-    private boolean ensureVisualFilterOverlay() {
-        if (windowManager == null) return false;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return false;
-        int col = VISUAL_FILTER_COLORS[Math.max(0, Math.min(VISUAL_FILTER_COLORS.length - 1, visualFilterMode))];
-        if (visualFilterView == null) {
-            View v = new View(this);
-            v.setBackgroundColor(col);
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                overlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                    | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT
-            );
-            applyCutoutEdge(lp);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                lp.setFitInsetsTypes(0);
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                lp.alpha = 0.78f;
-            }
-            try {
-                windowManager.addView(v, lp);
-                visualFilterView = v;
-                return true;
-            } catch (Throwable ignored) {
-                return false;
-            }
-        } else {
-            visualFilterView.setBackgroundColor(col);
-            return true;
-        }
-    }
-
-    private void removeVisualFilterOverlay() {
-        if (visualFilterView != null) {
-            try { windowManager.removeView(visualFilterView); } catch (Throwable ignored) {}
-            visualFilterView = null;
-        }
-    }
-
-    private void openVisualFilterPicker() {
-        if (sidebarScrimView == null) return;
-        dismissAudioPicker(false);
-        final FrameLayout scrim = (FrameLayout) sidebarScrimView;
-        setSidebarShellVisible(false);
-
-        final ChamferedPopupContainer pop = new ChamferedPopupContainer(this);
-        pop.setAccentColor(currentAccentColor);
-        pop.setOrientation(LinearLayout.VERTICAL);
-        pop.setPadding(dp(16), dp(14), dp(16), dp(14));
-        pop.setClickable(true);
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(264), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        pop.setLayoutParams(plp);
-
-        TextView title = new TextView(this);
-        title.setText(Lang.t(this, "Screen Filter", "Filter Layar"));
-        title.setTextColor(0xFFF8FAFC);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        pop.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText(Lang.t(this, "Reduce screen glare without color washout", "Kurangi silau layar tanpa kabut warna"));
-        sub.setTextColor(0xFF94A3B8);
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = dp(2);
-        slp.bottomMargin = dp(10);
-        sub.setLayoutParams(slp);
-        pop.addView(sub);
-
-        final String[][] items = {
-            {Lang.t(this, "Off", "Mati"), Lang.t(this, "Default screen without overlay", "Tampilan layar bawaan tanpa lapisan")},
-            {Lang.t(this, "Subtle Warm", "Hangat Tipis"), Lang.t(this, "Softly reduce blue light for long sessions", "Redam cahaya biru secara halus saat main lama")},
-            {Lang.t(this, "Light Dim", "Redup Ringan"), Lang.t(this, "Lower screen glare by 15% in dim rooms", "Turunkan silau layar 15% di ruang redup")},
-            {Lang.t(this, "Night Dim", "Redup Malam"), Lang.t(this, "Extra dimming for dark rooms", "Peredup ekstra untuk main di ruangan gelap")}
-        };
-        for (int i = 0; i < items.length; i++) {
-            final int idx = i;
-            boolean sel = visualFilterMode == idx;
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(dp(12), dp(8), dp(12), dp(8));
-            row.setBackground(roundedBox(sel ? withAlpha(currentAccentColor, 46) : 0x16FFFFFF, sel ? currentAccentColor : 0x30FFFFFF, 9f));
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = dp(6);
-            row.setLayoutParams(rlp);
-
-            TextView t1 = new TextView(this);
-            t1.setText(items[i][0]);
-            t1.setTextColor(sel ? currentAccentColor : 0xFFF1F5F9);
-            t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            t1.setTypeface(Typeface.DEFAULT_BOLD);
-            row.addView(t1);
-
-            TextView t2 = new TextView(this);
-            t2.setText(items[i][1]);
-            t2.setTextColor(0xFF94A3B8);
-            t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-            row.addView(t2);
-
-            attachBounce(row);
-            row.setOnClickListener(v -> {
-                HapticFeedback.tap(v);
-                applyVisualFilterMode(idx);
-                dismissAudioPicker(true);
-            });
-            pop.addView(row);
-        }
-
-        scrim.addView(pop);
-        activeAudioPicker = pop;
-        pop.setAlpha(0f);
-        pop.setScaleX(0.92f);
-        pop.setScaleY(0.92f);
-        pop.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200L).setInterpolator(MAC_SPRING).start();
-    }
-
-    private void togglePingOverlay() {
-        if (pingActive) {
-            stopPingOverlay();
-        } else {
-            startPingOverlay();
-        }
-    }
-
-    private void startSidebarPing() {
-        final int myGen = ++pingGen;
-        pingActive = true;
-        if (pingWorkerThread != null) {
-            pingWorkerThread.interrupt();
-        }
-        pingWorkerThread = new Thread(() -> {
-            while (pingActive && sidebarOpen && !serviceDestroyed && myGen == pingGen) {
-                int ms = probeTcpLatencyMs("1.1.1.1", 443, 1200);
-                if (ms < 0 && pingActive && sidebarOpen && myGen == pingGen) ms = probeTcpLatencyMs("8.8.8.8", 53, 1200);
-                if (!pingActive || !sidebarOpen || serviceDestroyed || myGen != pingGen) break;
-                lastPingMs = ms;
-                final int showMs = ms;
-                handler.post(() -> {
-                    if (sidebarOpen && myGen == pingGen) updateSidebarPingUi(showMs);
-                });
-                try { Thread.sleep(2500L); } catch (InterruptedException e) { break; }
-            }
-        }, "termon-sb-ping");
-        pingWorkerThread.setDaemon(true);
-        pingWorkerThread.start();
-    }
-
-    private void updateSidebarPingUi(int ms) {
-        if (sbPingPill == null) return;
-        if (ms < 0) {
-            sbPingPill.setText("--ms");
-            sbPingPill.setTextColor(COL_TEXT_DIM);
-        } else {
-            sbPingPill.setText(ms + "ms");
-            if (ms < 60) sbPingPill.setTextColor(0xFF22C55E);
-            else if (ms < 120) sbPingPill.setTextColor(COL_WARN_AMBER);
-            else sbPingPill.setTextColor(0xFFEF4444);
-        }
-    }
-
-    private void startPingOverlay() {
-        startSidebarPing();
-    }
-
-    private int probeTcpLatencyMs(String host, int port, int timeoutMs) {
-        long t0 = SystemClock.elapsedRealtime();
-        java.net.Socket s = null;
-        try {
-            s = new java.net.Socket();
-            activePingSocket = s;
-            s.connect(new java.net.InetSocketAddress(host, port), timeoutMs);
-            return (int) Math.max(1L, SystemClock.elapsedRealtime() - t0);
-        } catch (Throwable ignored) {
-            return -1;
-        } finally {
-            if (activePingSocket == s) activePingSocket = null;
-            if (s != null) {
-                try { s.close(); } catch (Throwable ignored) {}
-            }
-        }
-    }
-
-    private void updatePingOverlayUi(int ms) {
-        if (tvPingOverlayText == null) return;
-        if (ms < 0) {
-            tvPingOverlayText.setText("PING --");
-            tvPingOverlayText.setTextColor(0xFFEF4444);
-        } else {
-            tvPingOverlayText.setText(ms + " ms");
-            if (ms < 60) tvPingOverlayText.setTextColor(0xFF22C55E);
-            else if (ms < 120) tvPingOverlayText.setTextColor(0xFFF59E0B);
-            else tvPingOverlayText.setTextColor(0xFFEF4444);
-        }
-        if (sidebarOpen) syncWheelStates();
-    }
-
-    private void stopPingOverlay() {
-        pingGen++;
-        pingActive = false;
-        lastPingMs = -1;
-        java.net.Socket s = activePingSocket;
-        activePingSocket = null;
-        if (s != null) {
-            try { s.close(); } catch (Throwable ignored) {}
-        }
-        if (pingWorkerThread != null) {
-            pingWorkerThread.interrupt();
-            pingWorkerThread = null;
-        }
-        if (pingOverlayView != null) {
-            try { windowManager.removeView(pingOverlayView); } catch (Throwable ignored) {}
-            pingOverlayView = null;
-            tvPingOverlayText = null;
-        }
-        syncWheelStates();
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private boolean ensurePingOverlay() {
-        if (pingOverlayView != null) return true;
-        if (!canDrawOverlayNow()) return false;
-        LinearLayout pill = new LinearLayout(this);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(10), dp(5), dp(10), dp(5));
-        pill.setBackground(roundedBox(0xD80D1219, 0x5594A3B8, 14f));
-
-        TextView tv = new TextView(this);
-        tv.setText("... ms");
-        tv.setTextColor(0xFF94A3B8);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setFontFeatureSettings("tnum");
-        pill.addView(tv);
-
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        );
-        lp.gravity = Gravity.TOP | Gravity.END;
-        lp.x = dp(18);
-        lp.y = dp(38);
-        applyCutoutEdge(lp);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            lp.setFitInsetsTypes(0);
-        }
-
-        final int[] startPos = new int[2];
-        final float[] startTouch = new float[2];
-        pill.setOnTouchListener((v, ev) -> {
-            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                startPos[0] = lp.x;
-                startPos[1] = lp.y;
-                startTouch[0] = ev.getRawX();
-                startTouch[1] = ev.getRawY();
-                return true;
-            } else if (ev.getAction() == MotionEvent.ACTION_MOVE) {
-                int maxW = Math.max(dp(120), getResources().getDisplayMetrics().widthPixels - dp(80));
-                int maxH = Math.max(dp(120), getResources().getDisplayMetrics().heightPixels - dp(40));
-                lp.x = Math.max(0, Math.min(maxW, startPos[0] - Math.round(ev.getRawX() - startTouch[0])));
-                lp.y = Math.max(0, Math.min(maxH, startPos[1] + Math.round(ev.getRawY() - startTouch[1])));
-                if (pill.isAttachedToWindow()) {
-                    try { windowManager.updateViewLayout(pill, lp); } catch (Throwable ignored) {}
-                }
-                return true;
-            }
-            return false;
-        });
-
-        try {
-            windowManager.addView(pill, lp);
-            pingOverlayView = pill;
-            tvPingOverlayText = tv;
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private void toggleEdgeGuard() {
-        applyEdgeGuardMode(edgeGuardMode > 0 ? 0 : 1);
-    }
-
-    private void applyEdgeGuardMode(int mode) {
-        edgeGuardMode = Math.max(0, Math.min(EDGE_GUARD_DP.length - 1, mode));
-        getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE).edit().putInt("edge_guard_mode", edgeGuardMode).apply();
-        removeEdgeGuardOverlays();
-        if (edgeGuardMode > 0) {
-            ensureEdgeGuardOverlays();
-        }
-        syncWheelStates();
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private void ensureEdgeGuardOverlays() {
-        if (windowManager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) return;
-        int wPx = dp(EDGE_GUARD_DP[edgeGuardMode]);
-        int hPx = Math.round(getResources().getDisplayMetrics().heightPixels * 0.62f);
-
-        edgeGuardLeft = createEdgeStripView(wPx, hPx, Gravity.START | Gravity.BOTTOM);
-        edgeGuardRight = createEdgeStripView(wPx, hPx, Gravity.END | Gravity.BOTTOM);
-        if (edgeHandleView != null && handleParams != null && edgeHandleView.isAttachedToWindow()) {
-            try {
-                windowManager.removeView(edgeHandleView);
-                windowManager.addView(edgeHandleView, handleParams);
-            } catch (Throwable ignored) {}
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private View createEdgeStripView(int wPx, int hPx, int gravity) {
-        View strip = new View(this);
-        strip.setBackgroundColor(0x2238BDF8);
-        strip.setOnTouchListener((v, ev) -> true);
-        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-            wPx,
-            hPx,
-            overlayType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        );
-        lp.gravity = gravity;
-        applyCutoutEdge(lp);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            lp.setFitInsetsTypes(0);
-        }
-        try {
-            windowManager.addView(strip, lp);
-            strip.postDelayed(() -> {
-                if (strip.isAttachedToWindow()) {
-                    strip.animate().alpha(0.04f).setDuration(450L).start();
-                }
-            }, 1400L);
-            return strip;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private void removeEdgeGuardOverlays() {
-        if (edgeGuardLeft != null) {
-            try { windowManager.removeView(edgeGuardLeft); } catch (Throwable ignored) {}
-            edgeGuardLeft = null;
-        }
-        if (edgeGuardRight != null) {
-            try { windowManager.removeView(edgeGuardRight); } catch (Throwable ignored) {}
-            edgeGuardRight = null;
-        }
-    }
-
-    private void openEdgeGuardPicker() {
-        if (sidebarScrimView == null) return;
-        dismissAudioPicker(false);
-        final FrameLayout scrim = (FrameLayout) sidebarScrimView;
-        setSidebarShellVisible(false);
-
-        final ChamferedPopupContainer pop = new ChamferedPopupContainer(this);
-        pop.setAccentColor(currentAccentColor);
-        pop.setOrientation(LinearLayout.VERTICAL);
-        pop.setPadding(dp(16), dp(14), dp(16), dp(14));
-        pop.setClickable(true);
-        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(dp(264), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        pop.setLayoutParams(plp);
-
-        TextView title = new TextView(this);
-        title.setText(Lang.t(this, "Edge Guard · Anti-Mistouch", "Edge Guard · Anti-Mistouch"));
-        title.setTextColor(0xFFF8FAFC);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        pop.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText(Lang.t(this, "Block accidental palm touches & back swipes at screen edges", "Blokir sentuhan telapak tangan & geser back tak sengaja di tepi layar"));
-        sub.setTextColor(0xFF94A3B8);
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = dp(2);
-        slp.bottomMargin = dp(10);
-        sub.setLayoutParams(slp);
-        pop.addView(sub);
-
-        final String[][] items = {
-            {Lang.t(this, "Off", "Mati"), Lang.t(this, "Normal screen edges without protection", "Tepi layar normal tanpa proteksi")},
-            {Lang.t(this, "Thin (12dp)", "Tipis (12dp)"), Lang.t(this, "Light protection for thin bezels", "Perlindungan ringan untuk bezel tipis")},
-            {Lang.t(this, "Medium (20dp)", "Sedang (20dp)"), Lang.t(this, "Balanced for landscape grip", "Seimbang untuk pegangan landscape")},
-            {Lang.t(this, "Thick (28dp)", "Tebal (28dp)"), Lang.t(this, "Maximum palm-touch protection", "Proteksi maksimal dari telapak tangan")}
-        };
-        for (int i = 0; i < items.length; i++) {
-            final int idx = i;
-            boolean sel = edgeGuardMode == idx;
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setPadding(dp(12), dp(9), dp(12), dp(9));
-            row.setBackground(roundedBox(sel ? withAlpha(currentAccentColor, 46) : 0x16FFFFFF, sel ? currentAccentColor : 0x30FFFFFF, 9f));
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = dp(7);
-            row.setLayoutParams(rlp);
-
-            TextView t1 = new TextView(this);
-            t1.setText(items[i][0]);
-            t1.setTextColor(sel ? currentAccentColor : 0xFFF1F5F9);
-            t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            t1.setTypeface(Typeface.DEFAULT_BOLD);
-            row.addView(t1);
-
-            TextView t2 = new TextView(this);
-            t2.setText(items[i][1]);
-            t2.setTextColor(0xFF94A3B8);
-            t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-            row.addView(t2);
-
-            attachBounce(row);
-            row.setOnClickListener(v -> {
-                HapticFeedback.tap(v);
-                applyEdgeGuardMode(idx);
-                dismissAudioPicker(true);
-            });
-            pop.addView(row);
-        }
-
-        scrim.addView(pop);
-        activeAudioPicker = pop;
-        pop.setAlpha(0f);
-        pop.setScaleX(0.92f);
-        pop.setScaleY(0.92f);
-        pop.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200L).setInterpolator(MAC_SPRING).start();
-    }
-
-    private void toggleScreenRecord() {
+    void saveCrosshairPrefs() { overlayExtras.saveCrosshairPrefs(); }
+    void applyCrosshairState() { overlayExtras.applyCrosshairState(); }
+    void ensureCrosshairOverlay() { overlayExtras.ensureCrosshairOverlay(); }
+    void removeCrosshairOverlay() { overlayExtras.removeCrosshairOverlay(); }
+    void openCrosshairPicker() { overlayExtras.openCrosshairPicker(); }
+    void releaseAudioEq() { overlayExtras.releaseAudioEq(); }
+    void applyAudioEqMode(int mode) { overlayExtras.applyAudioEqMode(mode); }
+    void openAudioEqPicker() { overlayExtras.openAudioEqPicker(); }
+    void applyVisualFilterMode(int mode) { overlayExtras.applyVisualFilterMode(mode); }
+    boolean ensureVisualFilterOverlay() { return overlayExtras.ensureVisualFilterOverlay(); }
+    void removeVisualFilterOverlay() { overlayExtras.removeVisualFilterOverlay(); }
+    void openVisualFilterPicker() { overlayExtras.openVisualFilterPicker(); }
+    void togglePingOverlay() { overlayExtras.togglePingOverlay(); }
+    void startSidebarPing() { overlayExtras.startSidebarPing(); }
+    void updateSidebarPingUi(int ms) { overlayExtras.updateSidebarPingUi(ms); }
+    void startPingOverlay() { overlayExtras.startPingOverlay(); }
+    void stopPingOverlay() { overlayExtras.stopPingOverlay(); }
+    void toggleEdgeGuard() { overlayExtras.toggleEdgeGuard(); }
+    void applyEdgeGuardMode(int mode) { overlayExtras.applyEdgeGuardMode(mode); }
+    void ensureEdgeGuardOverlays() { overlayExtras.ensureEdgeGuardOverlays(); }
+    void removeEdgeGuardOverlays() { overlayExtras.removeEdgeGuardOverlays(); }
+    void openEdgeGuardPicker() { overlayExtras.openEdgeGuardPicker(); }
+    void toggleScreenRecord() {
         if (ScreenRecordService.isRecording) {
             ScreenRecordService.stopRecording(this);
             handler.postDelayed(this::syncWheelStates, 250L);
@@ -2569,7 +1495,7 @@ public class FloatingMonitorService extends Service {
         launchScreenRecordWithAudio(savedMode);
     }
 
-    private void openAudioSourcePicker() {
+    void openAudioSourcePicker() {
         if (ScreenRecordService.isRecording) return;
         if (sidebarScrimView == null) {
             launchScreenRecordWithAudio(ScreenRecordService.AUDIO_INTERNAL);
@@ -2582,7 +1508,7 @@ public class FloatingMonitorService extends Service {
         setSidebarShellVisible(false);
 
         final FrameLayout scrim = (FrameLayout) sidebarScrimView;
-        final ChamferedPopupContainer audioPick = new ChamferedPopupContainer(this);
+        final FloatingOverlayViews.ChamferedPopupContainer audioPick = new FloatingOverlayViews.ChamferedPopupContainer(this);
         audioPick.setAccentColor(0xFFEF4444);
         audioPick.setOrientation(LinearLayout.VERTICAL);
         audioPick.setPadding(dp(15), dp(13), dp(15), dp(14));
@@ -2726,7 +1652,7 @@ public class FloatingMonitorService extends Service {
         audioPick.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(210L).setInterpolator(MAC_SPRING).start();
     }
 
-    private boolean isAutoBrightnessEnabled() {
+    boolean isAutoBrightnessEnabled() {
         try {
             int mode = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
             return mode == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC;
@@ -2735,7 +1661,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private boolean applyBrightnessNonRootOrPrompt(int val, boolean allowPrompt) {
+    boolean applyBrightnessNonRootOrPrompt(int val, boolean allowPrompt) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.System.canWrite(this)) {
             try {
                 if (isAutoBrightnessEnabled()) {
@@ -2766,7 +1692,7 @@ public class FloatingMonitorService extends Service {
         return false;
     }
 
-    private void openWriteSettingsPermission() {
+    void openWriteSettingsPermission() {
         closeGameSidebarPanel();
         try { HapticFeedback.tap(bladeRoot != null ? bladeRoot : edgeHandleView); } catch (Throwable ignored) {}
         try {
@@ -2776,7 +1702,7 @@ public class FloatingMonitorService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    private void toggleDndMode() {
+    void toggleDndMode() {
         boolean next = !dndBlocked;
         if (isRooted || com.ilmi.termon.core.ShizukuBridge.isReady()) {
             dndBlocked = next;
@@ -2811,7 +1737,7 @@ public class FloatingMonitorService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    private void showScreenshotFeedback(final String savedPath) {
+    void showScreenshotFeedback(final String savedPath) {
         try {
             if (savedPath != null && !savedPath.isEmpty()) {
                 android.media.MediaScannerConnection.scanFile(
@@ -2878,7 +1804,7 @@ public class FloatingMonitorService extends Service {
         });
     }
 
-    private void triggerScreenshot() {
+    void triggerScreenshot() {
         if (isRooted || com.ilmi.termon.core.ShizukuBridge.isReady()) {
             closeGameSidebarPanel();
             handler.postDelayed(() -> postBg(() -> {
@@ -2906,7 +1832,7 @@ public class FloatingMonitorService extends Service {
         } catch (Throwable ignored) {}
     }
 
-    private void buildWheelActions() {
+    void buildWheelActions() {
         wheelActions.clear();
         wheelActions.add(new WheelAction("ram", Lang.t(this, "Clean RAM", "Bersihkan RAM"), R.drawable.ic_gs_ram, 0, Lang.t(this, "Ready", "Siap"), () -> {
             setActionSubtitle("ram", Lang.t(this, "Working...", "Proses..."));
@@ -3105,7 +2031,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void setActionSubtitle(String id, String text) {
+    void setActionSubtitle(String id, String text) {
         for (WheelAction a : wheelActions) {
             if (a.id.equals(id)) {
                 a.subtitle = text;
@@ -3115,7 +2041,7 @@ public class FloatingMonitorService extends Service {
         if (rotaryWheel != null) rotaryWheel.invalidate();
     }
 
-    private void syncWheelStates() {
+    void syncWheelStates() {
         boolean needRoot = !isRooted;
         boolean bypass = ProfileState.isBypassEnabled(this);
         String activeGameForHz = AntiFpsDropEngine.getActiveFasGamePkg();
@@ -3225,43 +2151,9 @@ public class FloatingMonitorService extends Service {
         if (rotaryWheel != null) rotaryWheel.invalidate();
     }
 
-    private List<String> loadPinnedApps() {
-        SharedPreferences sp = getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE);
-        PackageManager pm = getPackageManager();
-        String saved = sp.getString(KEY_PINNED_APPS, null);
-        List<String> list = new ArrayList<>();
-        if (saved != null) {
-            for (String p : saved.split(",")) {
-                String t = p.trim();
-                if (!t.isEmpty() && pm.getLaunchIntentForPackage(t) != null && !list.contains(t)) {
-                    list.add(t);
-                }
-            }
-            return list;
-        }
-        String[] defaults = {
-            "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger",
-            "com.discord", "com.instagram.android", "com.zhiliaoapp.musically",
-            "com.ss.android.ugc.trill", "com.android.chrome", "com.google.android.youtube"
-        };
-        for (String p : defaults) {
-            if (list.size() >= 6) break;
-            if (pm.getLaunchIntentForPackage(p) != null) list.add(p);
-        }
-        if (!list.isEmpty()) savePinnedApps(list);
-        return list;
-    }
-
-    private void savePinnedApps(List<String> pkgs) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < pkgs.size(); i++) {
-            if (i > 0) sb.append(",");
-            sb.append(pkgs.get(i));
-        }
-        getSharedPreferences(SIDEBAR_PREFS, MODE_PRIVATE).edit().putString(KEY_PINNED_APPS, sb.toString()).apply();
-    }
-
-    private void setSidebarShellVisible(boolean show) {
+    List<String> loadPinnedApps() { return appTrayController.loadPinnedApps(); }
+    void savePinnedApps(List<String> pkgs) { appTrayController.savePinnedApps(pkgs); }
+    void setSidebarShellVisible(boolean show) {
         if (bladeRoot != null) {
             bladeRoot.animate().cancel();
             if (show) {
@@ -3320,7 +2212,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void dismissAudioPicker(boolean restoreSidebar) {
+    void dismissAudioPicker(boolean restoreSidebar) {
         if (activeAudioPicker == null) return;
         final View ap = activeAudioPicker;
         activeAudioPicker = null;
@@ -3339,7 +2231,7 @@ public class FloatingMonitorService extends Service {
         if (restoreSidebar) setSidebarShellVisible(true);
     }
 
-    private void hideSubPopups() {
+    void hideSubPopups() {
         brightnessOpen = false;
         boolean restored = false;
         if (activeAudioPicker != null) {
@@ -3364,7 +2256,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void toggleBrightnessPopup() {
+    void toggleBrightnessPopup() {
         if (brightnessPopup == null) return;
         boolean next = !brightnessOpen;
         hideSubPopups();
@@ -3380,7 +2272,7 @@ public class FloatingMonitorService extends Service {
         syncWheelStates();
     }
 
-    private void toggleAppTrayPopup() {
+    void toggleAppTrayPopup() {
         if (appTrayPopup == null) return;
         boolean next = !appTrayOpen;
         hideSubPopups();
@@ -3398,388 +2290,10 @@ public class FloatingMonitorService extends Service {
         syncWheelStates();
     }
 
-    private void attachScrollDepthMotion(final ScrollView sv, final LinearLayout container) {
-        if (sv == null || container == null) return;
-        final Runnable updateFx = () -> {
-            int vh = sv.getHeight();
-            if (vh <= 0) return;
-            int sy = sv.getScrollY();
-            float edgeZone = Math.min(vh * 0.24f, dp(42));
-            int count = container.getChildCount();
-            for (int i = 0; i < count; i++) {
-                View ch = container.getChildAt(i);
-                float cy = (ch.getTop() + ch.getBottom()) * 0.5f - sy;
-                float distEdge = Math.min(cy, vh - cy);
-                float f = Math.max(0f, Math.min(1f, distEdge / Math.max(1f, edgeZone)));
-                float smooth = f * f * (3f - 2f * f);
-                float sc = 0.85f + 0.15f * smooth;
-                float al = 0.38f + 0.62f * smooth;
-                ch.setScaleX(sc);
-                ch.setScaleY(sc);
-                ch.setAlpha(al);
-            }
-        };
-        sv.getViewTreeObserver().addOnScrollChangedListener(updateFx::run);
-        sv.post(updateFx);
-    }
-
-    private void renderFloatingAppRail() {
-        if (floatingAppRail == null) return;
-        View rvObj = floatingAppRail.findViewWithTag("rail_rv");
-        if (!(rvObj instanceof androidx.recyclerview.widget.RecyclerView)) return;
-        final androidx.recyclerview.widget.RecyclerView rv = (androidx.recyclerview.widget.RecyclerView) rvObj;
-        final List<String> pinned = loadPinnedApps();
-        final PackageManager pm = getPackageManager();
-
-        int maxScrollH = (floatingAppRail.getTag() instanceof Integer) ? (Integer) floatingAppRail.getTag() : dp(220);
-        int itemH = dp(42);
-        int contentH = Math.max(itemH, pinned.size() * itemH);
-        ViewGroup.LayoutParams rlp = rv.getLayoutParams();
-        int targetH = Math.min(contentH, maxScrollH);
-        if (rlp.height != targetH) {
-            rlp.height = targetH;
-            rv.setLayoutParams(rlp);
-        }
-
-        if (pinned.isEmpty()) {
-            rv.setAdapter(null);
-            return;
-        }
-        int visibleSlots = Math.max(1, targetH / itemH);
-        final boolean infiniteLoop = pinned.size() > visibleSlots;
-        rv.setAdapter(new androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
-            @Override
-            public androidx.recyclerview.widget.RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int viewType) {
-                FrameLayout slot = new FrameLayout(FloatingMonitorService.this);
-                slot.setBackground(roundedBox(COL_SURFACE, 0x24FFFFFF, 8f));
-                androidx.recyclerview.widget.RecyclerView.LayoutParams slp = new androidx.recyclerview.widget.RecyclerView.LayoutParams(dp(36), dp(36));
-                slp.bottomMargin = dp(6);
-                slp.leftMargin = dp(1);
-                slot.setLayoutParams(slp);
-                ImageView iv = new ImageView(FloatingMonitorService.this);
-                FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(dp(24), dp(24));
-                ilp.gravity = Gravity.CENTER;
-                iv.setLayoutParams(ilp);
-                iv.setTag("ic");
-                slot.addView(iv);
-                attachBounce(slot);
-                return new androidx.recyclerview.widget.RecyclerView.ViewHolder(slot) {};
-            }
-
-            @Override
-            public void onBindViewHolder(androidx.recyclerview.widget.RecyclerView.ViewHolder holder, int position) {
-                final String pkg = pinned.get(position % pinned.size());
-                String label = pkg;
-                try {
-                    CharSequence l = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
-                    if (l != null) label = l.toString();
-                } catch (Throwable ignored) {}
-                final String finalLabel = label;
-                View icObj = (holder.itemView instanceof ViewGroup && ((ViewGroup) holder.itemView).getChildCount() > 0)
-                    ? ((ViewGroup) holder.itemView).getChildAt(0) : null;
-                if (icObj instanceof ImageView) {
-                    ImageView iv = (ImageView) icObj;
-                    iv.setImageDrawable(null);
-                    loadIconAsync(pkg, iv, 28);
-                }
-                holder.itemView.setOnClickListener(v -> {
-                    HapticFeedback.tap(v);
-                    GameSpaceAudio.playUiClick(FloatingMonitorService.this, true);
-                    closeGameSidebarPanel();
-                    final Rect b = AntiFpsDropEngine.computeFreeformBounds(FloatingMonitorService.this);
-                    handler.postDelayed(() -> VirtualPopupWindow.open(
-                        FloatingMonitorService.this, windowManager, pkg, finalLabel, b, overlayType()
-                    ), 140L);
-                });
-                holder.itemView.setOnLongClickListener(v -> {
-                    HapticFeedback.tap(v);
-                    List<String> cur = loadPinnedApps();
-                    cur.remove(pkg);
-                    savePinnedApps(cur);
-                    renderFloatingAppRail();
-                    if (appTrayOpen) renderAppTray();
-                    return true;
-                });
-            }
-
-            @Override
-            public int getItemCount() {
-                return infiniteLoop ? Integer.MAX_VALUE : pinned.size();
-            }
-        });
-        if (infiniteLoop) {
-            int mid = (Integer.MAX_VALUE / 2);
-            int startPos = mid - (mid % pinned.size());
-            rv.scrollToPosition(startPos);
-        }
-    }
-
-    private void renderAppTray() {
-        if (appTrayPopup == null) return;
-        View gridHost = appTrayPopup.findViewWithTag("app_grid_host");
-        if (!(gridHost instanceof LinearLayout)) return;
-        LinearLayout host = (LinearLayout) gridHost;
-        host.removeAllViews();
-
-        PackageManager pm = getPackageManager();
-        List<String> pinned = loadPinnedApps();
-
-        if (appTrayTitle != null) {
-            appTrayTitle.setText(appPickerMode ? Lang.t(this, "Select Apps", "Pilih Aplikasi") : (Lang.t(this, "Floating Apps (", "Aplikasi Ngambang (") + pinned.size() + ")"));
-        }
-        if (appTrayAddBtn != null) {
-            appTrayAddBtn.setText(appPickerMode ? Lang.t(this, "Done", "Selesai") : Lang.t(this, "+ Add", "+ Tambah"));
-        }
-        if (appSearchBar != null) {
-            appSearchBar.setVisibility(appPickerMode ? View.VISIBLE : View.GONE);
-        }
-        if (appSearchInput != null) {
-            appSearchInput.setVisibility(appPickerMode ? View.VISIBLE : View.GONE);
-            if (!appPickerMode && !appSearchQuery.isEmpty()) {
-                appSearchQuery = "";
-                appSearchInput.setText("");
-            }
-        }
-
-        if (!appPickerMode) {
-            if (pinned.isEmpty()) {
-                TextView empty = new TextView(this);
-                empty.setText(Lang.t(this, "No floating apps pinned yet.\nTap + Add to pick WhatsApp, Discord, or other apps.", "Belum ada aplikasi terpasang.\nKetuk + Tambah untuk memilih WhatsApp, Discord, atau aplikasi lain."));
-                empty.setTextColor(COL_TEXT_SEC);
-                empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-                empty.setGravity(Gravity.CENTER);
-                empty.setPadding(dp(8), dp(22), dp(8), dp(22));
-                host.addView(empty);
-                return;
-            }
-            int cols = 3;
-            LinearLayout row = null;
-            for (int i = 0; i < pinned.size(); i++) {
-                if (i % cols == 0) {
-                    row = new LinearLayout(this);
-                    row.setOrientation(LinearLayout.HORIZONTAL);
-                    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    rlp.bottomMargin = dp(8);
-                    row.setLayoutParams(rlp);
-                    host.addView(row);
-                }
-                final String pkg = pinned.get(i);
-                String label = pkg;
-                Drawable icon = null;
-                try {
-                    label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
-                    icon = pm.getApplicationIcon(pkg);
-                } catch (Throwable ignored) {}
-
-                LinearLayout cell = new LinearLayout(this);
-                cell.setOrientation(LinearLayout.VERTICAL);
-                cell.setGravity(Gravity.CENTER_HORIZONTAL);
-                cell.setPadding(dp(6), dp(9), dp(6), dp(8));
-                cell.setBackground(roundedBox(COL_SURFACE, 0x22FFFFFF, 14f));
-                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i % cols > 0) clp.leftMargin = dp(7);
-                cell.setLayoutParams(clp);
-
-                ImageView iv = new ImageView(this);
-                if (icon != null) iv.setImageDrawable(icon);
-                iv.setLayoutParams(new LinearLayout.LayoutParams(dp(34), dp(34)));
-                cell.addView(iv);
-
-                TextView tv = new TextView(this);
-                tv.setText(label);
-                tv.setTextColor(COL_TEXT_PRI);
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.8f);
-                tv.setTypeface(null, Typeface.BOLD);
-                tv.setMaxLines(1);
-                tv.setEllipsize(TextUtils.TruncateAt.END);
-                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                tlp.topMargin = dp(5);
-                tv.setLayoutParams(tlp);
-                cell.addView(tv);
-
-                attachBounce(cell);
-                final String finalLabel = label;
-                cell.setOnClickListener(v -> {
-                    HapticFeedback.tap(v);
-                    GameSpaceAudio.playUiClick(FloatingMonitorService.this, true);
-                    closeGameSidebarPanel();
-                    final Rect b = AntiFpsDropEngine.computeFreeformBounds(this);
-                    handler.postDelayed(() -> VirtualPopupWindow.open(
-                        FloatingMonitorService.this, windowManager, pkg, finalLabel, b, overlayType()
-                    ), 140L);
-                });
-                cell.setOnLongClickListener(v -> {
-                    HapticFeedback.tap(v);
-                    List<String> cur = loadPinnedApps();
-                    cur.remove(pkg);
-                    savePinnedApps(cur);
-                    
-                    renderAppTray();
-                    renderFloatingAppRail();
-                    return true;
-                });
-                if (row != null) row.addView(cell);
-            }
-            int rem = pinned.size() % cols;
-            if (rem != 0 && row != null) {
-                for (int k = rem; k < cols; k++) {
-                    View sp = new View(this);
-                    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, 1, 1f);
-                    slp.leftMargin = dp(7);
-                    sp.setLayoutParams(slp);
-                    row.addView(sp);
-                }
-            }
-            TextView hint = new TextView(this);
-            hint.setText(Lang.t(this, "Tap to open · Long-press icon to remove", "Ketuk untuk buka · Tekan lama ikon untuk hapus"));
-            hint.setTextColor(COL_TEXT_DIM);
-            hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.2f);
-            hint.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hlp.topMargin = dp(2);
-            hint.setLayoutParams(hlp);
-            host.addView(hint);
-            return;
-        }
-
-        if (cachedAllApps == null) {
-            TextView loading = new TextView(this);
-            loading.setText(Lang.t(this, "Loading app list...", "Memuat daftar aplikasi..."));
-            loading.setTextColor(COL_TEXT_SEC);
-            loading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-            loading.setGravity(Gravity.CENTER);
-            loading.setPadding(dp(8), dp(22), dp(8), dp(22));
-            host.addView(loading);
-            if (!appsLoading && bgHandler != null) {
-                appsLoading = true;
-                postBg(() -> {
-                    List<AppEntry> loaded = new ArrayList<>();
-                    try {
-                        Intent main = new Intent(Intent.ACTION_MAIN, null);
-                        main.addCategory(Intent.CATEGORY_LAUNCHER);
-                        List<ResolveInfo> resolved = getPackageManager().queryIntentActivities(main, 0);
-                        Set<String> seen = new LinkedHashSet<>();
-                        seen.add(getPackageName());
-                        for (ResolveInfo ri : resolved) {
-                            if (ri.activityInfo == null) continue;
-                            String pkg = ri.activityInfo.packageName;
-                            if (pkg == null || seen.contains(pkg)) continue;
-                            seen.add(pkg);
-                            CharSequence cs = ri.loadLabel(getPackageManager());
-                            String lbl = cs != null ? cs.toString() : pkg;
-                            loaded.add(new AppEntry(pkg, lbl));
-                        }
-                    } catch (Throwable ignored) {}
-                    cachedAllApps = loaded;
-                    appsLoading = false;
-                    handler.post(() -> {
-                        if (appTrayOpen && appPickerMode) renderAppTray();
-                    });
-                });
-            }
-            return;
-        }
-
-        List<AppEntry> allApps = new ArrayList<>();
-        String q = appSearchQuery != null ? appSearchQuery.trim().toLowerCase(Locale.US) : "";
-        for (AppEntry entry : cachedAllApps) {
-            if (!q.isEmpty() && !entry.label.toLowerCase(Locale.US).contains(q) && !entry.pkg.toLowerCase(Locale.US).contains(q)) {
-                continue;
-            }
-            allApps.add(entry);
-        }
-        Collections.sort(allApps, (a, b) -> {
-            boolean pa = pinned.contains(a.pkg);
-            boolean pb = pinned.contains(b.pkg);
-            if (pa != pb) return pa ? -1 : 1;
-            return a.label.compareToIgnoreCase(b.label);
-        });
-
-        if (allApps.isEmpty()) {
-            TextView none = new TextView(this);
-            none.setText(Lang.t(this, "No apps found.", "Aplikasi tidak ditemukan."));
-            none.setTextColor(COL_TEXT_SEC);
-            none.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-            none.setGravity(Gravity.CENTER);
-            none.setPadding(dp(8), dp(18), dp(8), dp(18));
-            host.addView(none);
-            return;
-        }
-
-        int rowIdx = 0;
-        for (AppEntry entry : allApps) {
-            boolean isPinned = pinned.contains(entry.pkg);
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), dp(7), dp(10), dp(7));
-            row.setBackground(isPinned
-                ? roundedBox(withAlpha(currentAccentColor, 34), withAlpha(currentAccentColor, 130), 8f)
-                : roundedBox(COL_SURFACE, 0x18FFFFFF, 8f));
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.bottomMargin = dp(6);
-            row.setLayoutParams(rlp);
-            if (rowIdx < 8) {
-                row.setAlpha(0f);
-                row.setTranslationY(dp(8));
-                row.animate().alpha(1f).translationY(0f).setStartDelay(rowIdx * 18L).setDuration(180L).setInterpolator(MAC_SPRING).start();
-            }
-            rowIdx++;
-
-            ImageView iv = new ImageView(this);
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(26), dp(26));
-            ilp.rightMargin = dp(9);
-            iv.setLayoutParams(ilp);
-            loadIconAsync(entry.pkg, iv, 28);
-            row.addView(iv);
-
-            TextView tv = new TextView(this);
-            tv.setText(entry.label);
-            tv.setTextColor(COL_TEXT_PRI);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            tv.setTypeface(null, isPinned ? Typeface.BOLD : Typeface.NORMAL);
-            tv.setMaxLines(1);
-            tv.setEllipsize(TextUtils.TruncateAt.END);
-            tv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            row.addView(tv);
-
-            TextView badge = new TextView(this);
-            badge.setText(isPinned ? "✓" : "+");
-            badge.setGravity(Gravity.CENTER);
-            badge.setTextColor(isPinned ? 0xFF0A0E15 : COL_TEXT_SEC);
-            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            badge.setTypeface(null, Typeface.BOLD);
-            badge.setLayoutParams(new LinearLayout.LayoutParams(dp(22), dp(22)));
-            GradientDrawable bbg = new GradientDrawable();
-            bbg.setShape(GradientDrawable.OVAL);
-            if (isPinned) {
-                bbg.setColor(currentAccentColor);
-            } else {
-                bbg.setColor(Color.TRANSPARENT);
-                bbg.setStroke(dp(1.2f), 0x44FFFFFF);
-            }
-            badge.setBackground(bbg);
-            row.addView(badge);
-
-            attachBounce(row);
-            row.setOnClickListener(v -> {
-                HapticFeedback.tap(v);
-                List<String> cur = loadPinnedApps();
-                if (cur.contains(entry.pkg)) {
-                    cur.remove(entry.pkg);
-                } else {
-                    cur.add(entry.pkg);
-                }
-                savePinnedApps(cur);
-                renderAppTray();
-                renderFloatingAppRail();
-            });
-            host.addView(row);
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private void openGameSidebarPanel() {
+    void attachScrollDepthMotion(final ScrollView sv, final LinearLayout container) { appTrayController.attachScrollDepthMotion(sv, container); }
+    void renderFloatingAppRail() { appTrayController.renderFloatingAppRail(); }
+    void renderAppTray() { appTrayController.renderAppTray(); }
+    void openGameSidebarPanel() {
         if (sidebarOpen || sidebarScrimView != null || !canDrawOverlayNow()) return;
         View lingeringScrim = closingSidebarScrimView;
         View lingeringBlade = closingSidebarBladeView;
@@ -3856,7 +2370,7 @@ public class FloatingMonitorService extends Service {
         int safeTop = tightLand ? dp(6) : dp(11);
         int safeBottom = tightLand ? dp(6) : dp(11);
 
-        bladeRoot = new BeveledBladeContainer(this, dockRight);
+        bladeRoot = new FloatingOverlayViews.BeveledBladeContainer(this, dockRight);
         bladeRoot.setAccentColor(currentAccentColor);
         bladeRoot.setClickable(true);
         FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(bladeW, bladeH);
@@ -3956,7 +2470,7 @@ public class FloatingMonitorService extends Service {
         }
         stack.addView(header);
 
-        telemetryView = new TelemetryStripView(this);
+        telemetryView = new FloatingOverlayViews.TelemetryStripView(this);
         telemetryView.setAccentColor(currentAccentColor);
         telemetryView.setClickable(true);
         LinearLayout.LayoutParams tvlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(86));
@@ -4149,7 +2663,7 @@ public class FloatingMonitorService extends Service {
         });
 
         GameSpaceAudio.preload(this);
-        rotaryWheel = new MedallionWheelView(this, dockRight);
+        rotaryWheel = new FloatingOverlayViews.MedallionWheelView(this, dockRight);
         rotaryWheel.setAccentColor(currentAccentColor);
         rotaryWheel.setMinimumHeight(dp(110));
         rotaryWheel.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -4157,7 +2671,7 @@ public class FloatingMonitorService extends Service {
 
         bladeRoot.addView(stack);
 
-        floatingAppRail = new ChamferedRailContainer(this);
+        floatingAppRail = new FloatingOverlayViews.ChamferedRailContainer(this);
         floatingAppRail.setAccentColor(currentAccentColor);
         floatingAppRail.setOrientation(LinearLayout.VERTICAL);
         floatingAppRail.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -4218,7 +2732,7 @@ public class FloatingMonitorService extends Service {
         floatingAppRail.setTag(maxScrollH);
         renderFloatingAppRail();
 
-        appTrayPopup = new ChamferedPopupContainer(this);
+        appTrayPopup = new FloatingOverlayViews.ChamferedPopupContainer(this);
         appTrayPopup.setAccentColor(currentAccentColor);
         appTrayPopup.setOrientation(LinearLayout.VERTICAL);
         appTrayPopup.setPadding(dp(15), dp(13), dp(15), dp(13));
@@ -4432,7 +2946,7 @@ public class FloatingMonitorService extends Service {
         modeTrack.post(() -> positionModeIndicator(activeModeSlot(), false));
     }
 
-    private TextView buildModeSegment(String label, int slotIdx) {
+    TextView buildModeSegment(String label, int slotIdx) {
         TextView tv = new TextView(this);
         tv.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         tv.setGravity(Gravity.CENTER);
@@ -4533,7 +3047,7 @@ public class FloatingMonitorService extends Service {
         return tv;
     }
 
-    private void positionModeIndicator(int slot, boolean animate) {
+    void positionModeIndicator(int slot, boolean animate) {
         if (modeTrack == null || modeIndicator == null) return;
         int trackW = modeTrack.getWidth() - modeTrack.getPaddingLeft() - modeTrack.getPaddingRight();
         if (trackW <= 0) return;
@@ -4558,7 +3072,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void animateAccentTransition(int newAccent) {
+    void animateAccentTransition(int newAccent) {
         if (newAccent == currentAccentColor) return;
         int oldAccent = currentAccentColor;
         currentAccentColor = newAccent;
@@ -4582,7 +3096,7 @@ public class FloatingMonitorService extends Service {
         styleEdgeHandlePill();
     }
 
-    private void syncModeAndBrightUi(boolean animateMode) {
+    void syncModeAndBrightUi(boolean animateMode) {
         int slot = activeModeSlot();
         int targetAccent = accentForSlot(slot);
         if (animateMode) {
@@ -4646,7 +3160,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void closeGameSidebarPanel() {
+    void closeGameSidebarPanel() {
         if (!sidebarOpen || sidebarScrimView == null) return;
         sidebarOpen = false;
         brightnessOpen = false;
@@ -4721,7 +3235,7 @@ public class FloatingMonitorService extends Service {
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    private void openAfkOverlay() {
+    void openAfkOverlay() {
         if (afkOverlayView != null || !canDrawOverlayNow()) return;
         int flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
             | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
@@ -4934,7 +3448,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void removeScreenshotFlashOverlay() {
+    void removeScreenshotFlashOverlay() {
         View fv = screenshotFlashView;
         screenshotFlashView = null;
         if (fv != null) {
@@ -4943,7 +3457,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void removeAfkOverlayImmediate() {
+    void removeAfkOverlayImmediate() {
         if (afkDimBackRunnable != null) {
             handler.removeCallbacks(afkDimBackRunnable);
             afkDimBackRunnable = null;
@@ -4968,7 +3482,7 @@ public class FloatingMonitorService extends Service {
         }
     }
 
-    private void clearSidebarPanelRefs() {
+    void clearSidebarPanelRefs() {
         if (modeIndicatorAnim != null) {
             try { modeIndicatorAnim.cancel(); } catch (Throwable ignored) {}
             modeIndicatorAnim = null;
@@ -5003,7 +3517,7 @@ public class FloatingMonitorService extends Service {
         appSearchInput = null;
     }
 
-    private void closeAfkOverlay() {
+    void closeAfkOverlay() {
         if (afkDimBackRunnable != null) {
             handler.removeCallbacks(afkDimBackRunnable);
             afkDimBackRunnable = null;
@@ -5025,7 +3539,7 @@ public class FloatingMonitorService extends Service {
         }).start();
     }
 
-    private void removeSidebarAll() {
+    void removeSidebarAll() {
         if (sidebarReopenRunnable != null) {
             handler.removeCallbacks(sidebarReopenRunnable);
             sidebarReopenRunnable = null;
@@ -5068,13 +3582,13 @@ public class FloatingMonitorService extends Service {
         updateFpsTrackingState();
     }
 
-    private int tempColor(int temp) {
+    int tempColor(int temp) {
         if (temp >= 52) return 0xFFF87171;
         if (temp >= 43) return COL_WARN_AMBER;
         return Color.WHITE;
     }
 
-    private void scheduleTelemetryTick() {
+    void scheduleTelemetryTick() {
         if (bgHandler == null) return;
         telemetryTickRunnable = new Runnable() {
             @Override
@@ -5485,1003 +3999,4 @@ public class FloatingMonitorService extends Service {
         return null;
     }
 
-    private class CrosshairView extends View {
-        private final Paint outLineP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint mainLineP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint outDotP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint mainDotP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private int mode = 1;
-        private int color = 0xFF00FF66;
-        private float scale = 1.0f;
-
-        CrosshairView(Context ctx) {
-            super(ctx);
-            outLineP.setColor(0xE0000000);
-            outLineP.setStyle(Paint.Style.STROKE);
-            outLineP.setStrokeCap(Paint.Cap.BUTT);
-            mainLineP.setStyle(Paint.Style.STROKE);
-            mainLineP.setStrokeCap(Paint.Cap.BUTT);
-            outDotP.setColor(0xE0000000);
-            outDotP.setStyle(Paint.Style.FILL);
-            mainDotP.setStyle(Paint.Style.FILL);
-            applyPaints();
-        }
-
-        void configure(int m, int c, float s) {
-            mode = m;
-            color = c;
-            scale = s;
-            applyPaints();
-            invalidate();
-        }
-
-        private void applyPaints() {
-            float stroke = Math.max(1.5f, dp(1.35f) * scale);
-            mainLineP.setColor(color);
-            mainLineP.setStrokeWidth(stroke);
-            outLineP.setStrokeWidth(stroke + dp(1.4f));
-            mainDotP.setColor(color);
-        }
-
-        private void drawArmedLine(Canvas c, float x1, float y1, float x2, float y2) {
-            c.drawLine(x1, y1, x2, y2, outLineP);
-            c.drawLine(x1, y1, x2, y2, mainLineP);
-        }
-
-        @Override
-        protected void onDraw(Canvas c) {
-            float cx = getWidth() * 0.5f;
-            float cy = getHeight() * 0.5f;
-            float dotR = dp(1.85f) * scale;
-            float gap = dp(3.0f) * scale;
-            float arm = dp(8.8f) * scale;
-            if (mode == 1) {
-                c.drawCircle(cx, cy, dotR + dp(0.95f), outDotP);
-                c.drawCircle(cx, cy, dotR, mainDotP);
-            } else if (mode == 2) {
-                drawArmedLine(c, cx - arm, cy, cx - gap, cy);
-                drawArmedLine(c, cx + gap, cy, cx + arm, cy);
-                drawArmedLine(c, cx, cy - arm, cx, cy - gap);
-                drawArmedLine(c, cx, cy + gap, cx, cy + arm);
-            } else if (mode == 3) {
-                drawArmedLine(c, cx - arm, cy, cx - gap, cy);
-                drawArmedLine(c, cx + gap, cy, cx + arm, cy);
-                drawArmedLine(c, cx, cy + gap, cx, cy + arm);
-                c.drawCircle(cx, cy, dotR * 0.78f + dp(0.8f), outDotP);
-                c.drawCircle(cx, cy, dotR * 0.78f, mainDotP);
-            } else if (mode == 4) {
-                drawArmedLine(c, cx - arm, cy, cx - gap, cy);
-                drawArmedLine(c, cx + gap, cy, cx + arm, cy);
-                drawArmedLine(c, cx, cy - arm, cx, cy - gap);
-                drawArmedLine(c, cx, cy + gap, cx, cy + arm);
-                c.drawCircle(cx, cy, dotR * 0.80f + dp(0.8f), outDotP);
-                c.drawCircle(cx, cy, dotR * 0.80f, mainDotP);
-            } else if (mode == 5) {
-                float r = dp(8.0f) * scale;
-                float tick = dp(3.2f) * scale;
-                c.drawCircle(cx, cy, r, outLineP);
-                c.drawCircle(cx, cy, r, mainLineP);
-                drawArmedLine(c, cx - r - tick, cy, cx - r + dp(0.8f), cy);
-                drawArmedLine(c, cx + r - dp(0.8f), cy, cx + r + tick, cy);
-                drawArmedLine(c, cx, cy - r - tick, cx, cy - r + dp(0.8f));
-                drawArmedLine(c, cx, cy + r - dp(0.8f), cx, cy + r + tick);
-                c.drawCircle(cx, cy, dotR * 0.72f + dp(0.7f), outDotP);
-                c.drawCircle(cx, cy, dotR * 0.72f, mainDotP);
-            }
-        }
-    }
-
-    private class ChevronIconView extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-        private boolean pointRight = false;
-
-        ChevronIconView(Context ctx) {
-            super(ctx);
-            paint.setColor(0xB3FFFFFF);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1.5f));
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-        }
-
-        void setPointRight(boolean right) {
-            pointRight = right;
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float cx = getWidth() * 0.5f;
-            float cy = getHeight() * 0.5f;
-            float halfW = dp(2.2f);
-            float halfH = dp(3.6f);
-            path.reset();
-            if (pointRight) {
-                path.moveTo(cx - halfW, cy - halfH);
-                path.lineTo(cx + halfW, cy);
-                path.lineTo(cx - halfW, cy + halfH);
-            } else {
-                path.moveTo(cx + halfW, cy - halfH);
-                path.lineTo(cx - halfW, cy);
-                path.lineTo(cx + halfW, cy + halfH);
-            }
-            canvas.drawPath(path, paint);
-        }
-    }
-
-    private class ChamferedPopupContainer extends LinearLayout {
-        private final Paint fillP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint rimP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint cornerP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path boxPath = new Path();
-        private int accent = COL_ACCENT_BAL;
-
-        ChamferedPopupContainer(Context ctx) {
-            super(ctx);
-            setWillNotDraw(false);
-            fillP.setColor(0xF80B0D14);
-            fillP.setStyle(Paint.Style.FILL);
-            rimP.setStyle(Paint.Style.STROKE);
-            rimP.setStrokeWidth(dp(1.1f));
-            cornerP.setStyle(Paint.Style.STROKE);
-            cornerP.setStrokeWidth(dp(1.8f));
-            cornerP.setStrokeCap(Paint.Cap.SQUARE);
-        }
-
-        void setAccentColor(int col) {
-            accent = col;
-            invalidate();
-        }
-
-        @Override
-        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            super.onSizeChanged(w, h, oldw, oldh);
-            float m = dp(1);
-            float c = dp(12);
-            boxPath.reset();
-            boxPath.moveTo(m + c, m);
-            boxPath.lineTo(w - m - c, m);
-            boxPath.lineTo(w - m, m + c);
-            boxPath.lineTo(w - m, h - m - c);
-            boxPath.lineTo(w - m - c, h - m);
-            boxPath.lineTo(m + c, h - m);
-            boxPath.lineTo(m, h - m - c);
-            boxPath.lineTo(m, m + c);
-            boxPath.close();
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float w = getWidth();
-            float h = getHeight();
-            if (w <= 0f || h <= 0f) return;
-            float m = dp(1);
-            float c = dp(12);
-            canvas.drawPath(boxPath, fillP);
-            rimP.setColor(withAlpha(accent, 90));
-            canvas.drawPath(boxPath, rimP);
-            cornerP.setColor(withAlpha(accent, 215));
-            canvas.drawLine(m, m + c, m + c, m, cornerP);
-            canvas.drawLine(w - m - c, m, w - m, m + c, cornerP);
-            canvas.drawLine(m, h - m - c, m + c, h - m, cornerP);
-            canvas.drawLine(w - m - c, h - m, w - m, h - m - c, cornerP);
-        }
-    }
-
-    private class ChamferedRailContainer extends LinearLayout {
-        private final Paint fillP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint rimP = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path railPath = new Path();
-        private int accent = COL_ACCENT_BAL;
-
-        ChamferedRailContainer(Context ctx) {
-            super(ctx);
-            setWillNotDraw(false);
-            fillP.setColor(0xF40B0D14);
-            fillP.setStyle(Paint.Style.FILL);
-            rimP.setStyle(Paint.Style.STROKE);
-            rimP.setStrokeWidth(dp(1.1f));
-        }
-
-        void setAccentColor(int col) {
-            accent = col;
-            invalidate();
-        }
-
-        @Override
-        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            super.onSizeChanged(w, h, oldw, oldh);
-            float m = dp(1);
-            float c = dp(9);
-            railPath.reset();
-            railPath.moveTo(m + c, m);
-            railPath.lineTo(w - m - c, m);
-            railPath.lineTo(w - m, m + c);
-            railPath.lineTo(w - m, h - m - c);
-            railPath.lineTo(w - m - c, h - m);
-            railPath.lineTo(m + c, h - m);
-            railPath.lineTo(m, h - m - c);
-            railPath.lineTo(m, m + c);
-            railPath.close();
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            if (getWidth() <= 0 || getHeight() <= 0) return;
-            canvas.drawPath(railPath, fillP);
-            rimP.setColor(withAlpha(accent, 98));
-            canvas.drawPath(railPath, rimP);
-        }
-    }
-
-    private class BeveledBladeContainer extends FrameLayout {
-        private final boolean rightEdge;
-        private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint topWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint bracketPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path chamferPath = new Path();
-        private int accent = COL_ACCENT_BAL;
-
-        BeveledBladeContainer(Context ctx, boolean rightEdge) {
-            super(ctx);
-            this.rightEdge = rightEdge;
-            setWillNotDraw(false);
-
-            bgPaint.setColor(0xF80B0D14);
-            bgPaint.setStyle(Paint.Style.FILL);
-
-            topWashPaint.setStyle(Paint.Style.FILL);
-            topWashPaint.setColorFilter(new PorterDuffColorFilter(withAlpha(accent, 255), PorterDuff.Mode.SRC_IN));
-
-            int tileStep = Math.max(4, dp(14));
-            Bitmap dotTile = Bitmap.createBitmap(tileStep, tileStep, Bitmap.Config.ARGB_8888);
-            Canvas tileCanvas = new Canvas(dotTile);
-            Paint tileDotP = new Paint(Paint.ANTI_ALIAS_FLAG);
-            tileDotP.setColor(0x0EFFFFFF);
-            tileDotP.setStyle(Paint.Style.FILL);
-            tileCanvas.drawCircle(tileStep * 0.5f, tileStep * 0.5f, Math.max(1f, dp(0.75f)), tileDotP);
-            dotPaint.setShader(new BitmapShader(dotTile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
-
-            rimPaint.setStyle(Paint.Style.STROKE);
-            rimPaint.setStrokeWidth(dp(1.1f));
-
-            bracketPaint.setStyle(Paint.Style.STROKE);
-            bracketPaint.setStrokeWidth(dp(1.8f));
-            bracketPaint.setStrokeCap(Paint.Cap.SQUARE);
-            bracketPaint.setStrokeJoin(Paint.Join.MITER);
-        }
-
-        void setAccentColor(int col) {
-            if (accent == col) return;
-            accent = col;
-            topWashPaint.setColorFilter(new PorterDuffColorFilter(withAlpha(accent, 255), PorterDuff.Mode.SRC_IN));
-            invalidate();
-        }
-
-        @Override
-        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-            super.onSizeChanged(w, h, oldw, oldh);
-            float m = dp(1);
-            float c = dp(13);
-            chamferPath.reset();
-            chamferPath.moveTo(m + c, m);
-            chamferPath.lineTo(w - m - c, m);
-            chamferPath.lineTo(w - m, m + c);
-            chamferPath.lineTo(w - m, h - m - c);
-            chamferPath.lineTo(w - m - c, h - m);
-            chamferPath.lineTo(m + c, h - m);
-            chamferPath.lineTo(m, h - m - c);
-            chamferPath.lineTo(m, m + c);
-            chamferPath.close();
-            if (w > 0 && h > 0) {
-                topWashPaint.setShader(new LinearGradient(
-                    0f, 0f, 0f, Math.min(h * 0.22f, dp(90)),
-                    new int[]{0x0EFFFFFF, Color.TRANSPARENT},
-                    new float[]{0f, 1f},
-                    Shader.TileMode.CLAMP
-                ));
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float w = getWidth();
-            float h = getHeight();
-            if (w <= 0f || h <= 0f) return;
-            float m = dp(1);
-            float c = dp(13);
-            float leg = dp(6);
-
-            canvas.drawPath(chamferPath, bgPaint);
-
-            canvas.save();
-            canvas.clipPath(chamferPath);
-            canvas.drawRect(0f, 0f, w, Math.min(h * 0.36f, dp(150)), topWashPaint);
-            canvas.drawRect(0f, 0f, w, h, dotPaint);
-            canvas.restore();
-
-            rimPaint.setColor(0x1CFFFFFF);
-            canvas.drawPath(chamferPath, rimPaint);
-            bracketPaint.setColor(withAlpha(accent, 210));
-            canvas.drawLine(m, m + c + leg, m, m + c, bracketPaint);
-            canvas.drawLine(m, m + c, m + c, m, bracketPaint);
-            canvas.drawLine(m + c, m, m + c + leg, m, bracketPaint);
-            canvas.drawLine(w - m - c - leg, m, w - m - c, m, bracketPaint);
-            canvas.drawLine(w - m - c, m, w - m, m + c, bracketPaint);
-            canvas.drawLine(w - m, m + c, w - m, m + c + leg, bracketPaint);
-            canvas.drawLine(m, h - m - c - leg, m, h - m - c, bracketPaint);
-            canvas.drawLine(m, h - m - c, m + c, h - m, bracketPaint);
-            canvas.drawLine(m + c, h - m, m + c + leg, h - m, bracketPaint);
-            canvas.drawLine(w - m - c - leg, h - m, w - m - c, h - m, bracketPaint);
-            canvas.drawLine(w - m - c, h - m, w - m, h - m - c, bracketPaint);
-            canvas.drawLine(w - m, h - m - c, w - m, h - m - c - leg, bracketPaint);
-        }
-    }
-
-    private class TelemetryStripView extends View {
-        private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint divPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint eqPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint textFps = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint textLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint textVal = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint segPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF boxRect = new RectF();
-
-        private final int[] fpsHist = new int[14];
-        private int accentColor = COL_ACCENT_BAL;
-        private int displayFps = 0;
-        private float cpuRatio = 0.35f, targetCpu = 0.35f;
-        private float gpuRatio = 0.30f, targetGpu = 0.30f;
-        private float ramRatio = 0.55f, targetRam = 0.55f;
-        private float animCpuPct = -1f, targetCpuPct = -1f;
-        private float animGpuPct = -1f, targetGpuPct = -1f;
-        private float animRamPct = 0f, targetRamPct = 0f;
-        private String cpuExtra = "";
-        private String gpuExtra = "";
-        private long ramUsedMb = 0L, ramTotalMb = 0L;
-        private ValueAnimator lerpAnim;
-
-        TelemetryStripView(Context ctx) {
-            super(ctx);
-            cardPaint.setColor(COL_SURFACE);
-            cardPaint.setStyle(Paint.Style.FILL);
-
-            strokePaint.setColor(0x22FFFFFF);
-            strokePaint.setStyle(Paint.Style.STROKE);
-            strokePaint.setStrokeWidth(dp(1));
-
-            divPaint.setColor(0x1CFFFFFF);
-            divPaint.setStrokeWidth(dp(1));
-
-            eqPaint.setStyle(Paint.Style.FILL);
-            dotPaint.setStyle(Paint.Style.FILL);
-
-            textFps.setTypeface(Typeface.MONOSPACE);
-            textFps.setFakeBoldText(true);
-            textFps.setTextSize(dp(25));
-
-            textLabel.setColor(COL_TEXT_SEC);
-            textLabel.setTypeface(Typeface.DEFAULT_BOLD);
-            textLabel.setTextSize(dp(8.4f));
-
-            textVal.setColor(COL_TEXT_PRI);
-            textVal.setTypeface(Typeface.MONOSPACE);
-            textVal.setFakeBoldText(true);
-            textVal.setTextSize(dp(9f));
-
-            segPaint.setStyle(Paint.Style.FILL);
-            for (int i = 0; i < fpsHist.length; i++) fpsHist[i] = 0;
-        }
-
-        void setAccentColor(int col) {
-            accentColor = col;
-            invalidate();
-        }
-
-        void setRamImmediate(int ramPct) {
-            targetRamPct = ramPct;
-            targetRam = Math.max(0.08f, Math.min(1f, ramPct / 100f));
-            animateToTargets();
-        }
-
-        void pushSample(int fps, int cpuPct, int cpuCurKhz, int cpuMaxKhz, int cpuTemp, int gpuPct, int gpuCurMhz, int gpuMaxMhz, int gpuTemp, int ramPct, long usedMb, long totalMb) {
-            int honestFps = (fpsIsKernelReal && fps > 0) ? fps : 0;
-            displayFps = honestFps;
-            System.arraycopy(fpsHist, 1, fpsHist, 0, fpsHist.length - 1);
-            fpsHist[fpsHist.length - 1] = honestFps;
-
-            targetCpuPct = cpuPct;
-            targetGpuPct = gpuPct;
-            targetRamPct = ramPct;
-            ramUsedMb = usedMb;
-            ramTotalMb = totalMb;
-
-            if (cpuPct >= 0) {
-                targetCpu = Math.max(0.05f, Math.min(1f, cpuPct / 100f));
-            } else if (cpuMaxKhz > 0) {
-                targetCpu = Math.max(0.08f, Math.min(1f, (float) cpuCurKhz / cpuMaxKhz));
-            } else if (cpuTemp > 0) {
-                targetCpu = Math.max(0.15f, Math.min(1f, cpuTemp / 80f));
-            } else {
-                targetCpu = 0f;
-            }
-
-            if (gpuPct >= 0) {
-                targetGpu = Math.max(0.05f, Math.min(1f, gpuPct / 100f));
-            } else if (gpuMaxMhz > 0) {
-                targetGpu = Math.max(0.08f, Math.min(1f, (float) gpuCurMhz / gpuMaxMhz));
-            } else if (gpuTemp > 0) {
-                targetGpu = Math.max(0.15f, Math.min(1f, gpuTemp / 80f));
-            } else {
-                targetGpu = 0f;
-            }
-
-            targetRam = ramPct > 0 ? Math.max(0.08f, Math.min(1f, ramPct / 100f)) : 0f;
-
-            if (cpuTemp > 0) {
-                cpuExtra = cpuTemp + "°C";
-            } else if (cpuCurKhz >= 1000000) {
-                cpuExtra = String.format(Locale.US, "%.1fG", cpuCurKhz / 1000000f);
-            } else if (cpuCurKhz > 0) {
-                cpuExtra = (cpuCurKhz / 1000) + "M";
-            } else {
-                cpuExtra = "";
-            }
-
-            if (gpuTemp > 0) {
-                gpuExtra = gpuTemp + "°C";
-            } else if (gpuCurMhz > 0) {
-                gpuExtra = gpuCurMhz + "M";
-            } else {
-                gpuExtra = "";
-            }
-
-            if (animCpuPct < 0f && targetCpuPct >= 0f) animCpuPct = targetCpuPct;
-            if (animGpuPct < 0f && targetGpuPct >= 0f) animGpuPct = targetGpuPct;
-            if (animRamPct <= 0f && targetRamPct > 0f) animRamPct = targetRamPct;
-
-            animateToTargets();
-        }
-
-        private void animateToTargets() {
-            final float sCpu = cpuRatio;
-            final float sGpu = gpuRatio;
-            final float sRam = ramRatio;
-            final float sCpuP = animCpuPct;
-            final float sGpuP = animGpuPct;
-            final float sRamP = animRamPct;
-            if (lerpAnim != null) lerpAnim.cancel();
-            lerpAnim = ValueAnimator.ofFloat(0f, 1f);
-            lerpAnim.setDuration(380L);
-            lerpAnim.setInterpolator(new DecelerateInterpolator(1.6f));
-            lerpAnim.addUpdateListener(a -> {
-                float f = (float) a.getAnimatedValue();
-                cpuRatio = sCpu + (targetCpu - sCpu) * f;
-                gpuRatio = sGpu + (targetGpu - sGpu) * f;
-                ramRatio = sRam + (targetRam - sRam) * f;
-                if (targetCpuPct >= 0f) animCpuPct = sCpuP + (targetCpuPct - sCpuP) * f;
-                else animCpuPct = -1f;
-                if (targetGpuPct >= 0f) animGpuPct = sGpuP + (targetGpuPct - sGpuP) * f;
-                else animGpuPct = -1f;
-                animRamPct = sRamP + (targetRamPct - sRamP) * f;
-                invalidate();
-            });
-            lerpAnim.start();
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            if (lerpAnim != null) {
-                lerpAnim.cancel();
-                lerpAnim = null;
-            }
-            super.onDetachedFromWindow();
-        }
-
-        private void drawMeterRow(Canvas canvas, float x, float y, float rw, String label, String val, float ratio, int color) {
-            dotPaint.setColor(color);
-            canvas.drawCircle(x + dp(2.2f), y - dp(2.8f), dp(2.1f), dotPaint);
-            textLabel.setTextAlign(Paint.Align.LEFT);
-            textVal.setTextAlign(Paint.Align.RIGHT);
-            canvas.drawText(label, x + dp(7), y, textLabel);
-            canvas.drawText(val, x + rw, y, textVal);
-
-            int segs = 10;
-            float gap = dp(2f);
-            float barTop = y + dp(3.8f);
-            float barH = dp(4.6f);
-            float segW = (rw - gap * (segs - 1)) / segs;
-            float lit = ratio * segs;
-
-            for (int i = 0; i < segs; i++) {
-                float sx = x + i * (segW + gap);
-                boxRect.set(sx, barTop, sx + segW, barTop + barH);
-                if (i + 1 <= lit) {
-                    segPaint.setColor(color);
-                } else if (i < lit) {
-                    segPaint.setColor(withAlpha(color, Math.max(48, Math.round((lit - i) * 225))));
-                } else {
-                    segPaint.setColor(0x1EFFFFFF);
-                }
-                canvas.drawRoundRect(boxRect, dp(1.6f), dp(1.6f), segPaint);
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float w = getWidth();
-            float h = getHeight();
-            if (w <= 0 || h <= 0) return;
-
-            boxRect.set(dp(0.5f), dp(0.5f), w - dp(0.5f), h - dp(0.5f));
-            canvas.drawRoundRect(boxRect, dp(15), dp(15), cardPaint);
-            canvas.drawRoundRect(boxRect, dp(15), dp(15), strokePaint);
-
-            float splitX = w * 0.39f;
-            canvas.drawLine(splitX, dp(11), splitX, h - dp(11), divPaint);
-
-            boolean hasRealFps = fpsIsKernelReal && displayFps > 0;
-            int fpsCol = !hasRealFps ? COL_TEXT_DIM : (displayFps >= 50 ? COL_ACCENT_ECO : (displayFps >= 30 ? COL_WARN_AMBER : 0xFFF87171));
-
-            float eqL = dp(9);
-            float eqR = splitX - dp(9);
-            float eqB = h - dp(9);
-            float eqMaxH = dp(26);
-            float barGap = dp(2f);
-            float barW = (eqR - eqL - barGap * (fpsHist.length - 1)) / fpsHist.length;
-            for (int i = 0; i < fpsHist.length; i++) {
-                int sampleFps = fpsHist[i];
-                float bx = eqL + i * (barW + barGap);
-                if (sampleFps > 0) {
-                    float norm = Math.max(0.15f, Math.min(1f, sampleFps / 120f));
-                    float bh = norm * eqMaxH;
-                    eqPaint.setColor(withAlpha(fpsCol, 34 + Math.round((i / (float) fpsHist.length) * 58)));
-                    boxRect.set(bx, eqB - bh, bx + barW, eqB);
-                } else {
-                    eqPaint.setColor(0x1EFFFFFF);
-                    boxRect.set(bx, eqB - dp(2f), bx + barW, eqB);
-                }
-                canvas.drawRoundRect(boxRect, dp(1.4f), dp(1.4f), eqPaint);
-            }
-
-            textFps.setColor(fpsCol);
-            textFps.setTextAlign(Paint.Align.LEFT);
-            String fpsStr = (fpsIsKernelReal && displayFps > 0) ? String.valueOf(displayFps) : "--";
-            canvas.drawText(fpsStr, dp(10), dp(32), textFps);
-            float fpsW = textFps.measureText(fpsStr);
-            textLabel.setTextAlign(Paint.Align.LEFT);
-            canvas.drawText("FPS", dp(12) + fpsW, dp(31), textLabel);
-            if (fpsIsKernelReal && currentFpsLow1 > 0) {
-                canvas.drawText("1%L " + currentFpsLow1, dp(10), dp(46), textLabel);
-            }
-
-            String cpuDisplay = animCpuPct >= 0f
-                ? (cpuExtra.isEmpty() ? (Math.round(animCpuPct) + "%") : (Math.round(animCpuPct) + "% · " + cpuExtra))
-                : (cpuExtra.isEmpty() ? "--" : cpuExtra);
-            String gpuDisplay = animGpuPct >= 0f
-                ? (gpuExtra.isEmpty() ? (Math.round(animGpuPct) + "%") : (Math.round(animGpuPct) + "% · " + gpuExtra))
-                : (gpuExtra.isEmpty() ? "--" : gpuExtra);
-            int curRamPct = animRamPct > 0f ? Math.round(animRamPct) : 0;
-            String ramDisplay = AntiFpsDropEngine.formatRamCompact(ramUsedMb, ramTotalMb, curRamPct);
-
-            float rx = splitX + dp(10);
-            float rw = w - rx - dp(10);
-            drawMeterRow(canvas, rx, dp(18), rw, "CPU", cpuDisplay, cpuRatio, accentColor);
-            drawMeterRow(canvas, rx, dp(44), rw, "GPU", gpuDisplay, gpuRatio, COL_ACCENT_ECO);
-            drawMeterRow(canvas, rx, dp(70), rw, "RAM", ramDisplay, ramRatio, COL_ACCENT_SMART);
-        }
-    }
-
-    private class MedallionWheelView extends View {
-        private final boolean rightEdge;
-        private final Paint cardFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint cardStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint badgeFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint scrollTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint scrollThumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path tilePath = new Path();
-        private final Path badgePath = new Path();
-        private final TextPaint titleTp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private final TextPaint subTp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF barRect = new RectF();
-
-        private final OverScroller scroller;
-        private VelocityTracker velocityTracker;
-        private float scrollOffset = 0f;
-        private int accentColor = COL_ACCENT_BAL;
-        private float downX, downY, lastY;
-        private boolean dragging = false;
-        private int pressedIdx = -1;
-        private int pressAnimIdx = -1;
-        private float pressScale = 1f;
-        private boolean longPressFired = false;
-        private Runnable longPressTask;
-        private float rowStep;
-        private ValueAnimator introSpinAnim;
-        private ValueAnimator bounceBackAnim;
-        private ValueAnimator itemPopAnim;
-        private ValueAnimator pressScaleAnim;
-
-        MedallionWheelView(Context ctx, boolean rightEdge) {
-            super(ctx);
-            this.rightEdge = rightEdge;
-            this.scroller = new OverScroller(ctx);
-            this.rowStep = dp(66);
-
-            cardFill.setStyle(Paint.Style.FILL);
-            cardStroke.setStyle(Paint.Style.STROKE);
-            cardStroke.setStrokeWidth(dp(1.1f));
-            badgeFill.setStyle(Paint.Style.FILL);
-            dotPaint.setStyle(Paint.Style.FILL);
-
-            scrollTrackPaint.setColor(0x18FFFFFF);
-            scrollTrackPaint.setStyle(Paint.Style.FILL);
-            scrollThumbPaint.setStyle(Paint.Style.FILL);
-
-            titlePaint.setTypeface(Typeface.DEFAULT_BOLD);
-            titlePaint.setTextSize(sp(10.6f));
-            titlePaint.setTextAlign(Paint.Align.LEFT);
-
-            subPaint.setTypeface(Typeface.DEFAULT);
-            subPaint.setTextSize(sp(9.0f));
-            subPaint.setTextAlign(Paint.Align.LEFT);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                subPaint.setFontFeatureSettings("tnum");
-            }
-        }
-
-        void setAccentColor(int col) {
-            accentColor = col;
-            invalidate();
-        }
-
-        private float maxScroll() {
-            int rows = (wheelActions.size() + 1) / 2;
-            float contentH = rows * rowStep + dp(6);
-            return Math.max(0f, contentH - Math.max(dp(120), getHeight()));
-        }
-
-        private void cancelScrollAnims() {
-            if (introSpinAnim != null) {
-                introSpinAnim.cancel();
-                introSpinAnim = null;
-            }
-            if (bounceBackAnim != null) {
-                bounceBackAnim.cancel();
-                bounceBackAnim = null;
-            }
-        }
-
-        private void animatePressScale(int idx, float targetScale, long durationMs) {
-            if (pressScaleAnim != null) {
-                pressScaleAnim.cancel();
-                pressScaleAnim = null;
-            }
-            if (idx >= 0) pressAnimIdx = idx;
-            pressScaleAnim = ValueAnimator.ofFloat(pressScale, targetScale);
-            pressScaleAnim.setDuration(durationMs);
-            pressScaleAnim.setInterpolator(MAC_SPRING);
-            pressScaleAnim.addUpdateListener(a -> {
-                pressScale = (float) a.getAnimatedValue();
-                if (Math.abs(pressScale - 1f) < 0.002f && pressedIdx < 0) {
-                    pressAnimIdx = -1;
-                }
-                postInvalidateOnAnimation();
-            });
-            pressScaleAnim.start();
-        }
-
-        void playIntroSpin() {
-            cancelScrollAnims();
-            scrollOffset = dp(18);
-            introSpinAnim = ValueAnimator.ofFloat(scrollOffset, 0f);
-            introSpinAnim.setDuration(240L);
-            introSpinAnim.setInterpolator(MAC_SPRING);
-            introSpinAnim.addUpdateListener(a -> {
-                scrollOffset = (float) a.getAnimatedValue();
-                postInvalidateOnAnimation();
-            });
-            introSpinAnim.start();
-        }
-
-        private void bounceBackIfNeeded() {
-            cancelScrollAnims();
-            float maxS = maxScroll();
-            float target = Math.max(0f, Math.min(maxS, scrollOffset));
-            if (Math.abs(target - scrollOffset) > 0.5f) {
-                bounceBackAnim = ValueAnimator.ofFloat(scrollOffset, target);
-                bounceBackAnim.setDuration(220L);
-                bounceBackAnim.setInterpolator(MAC_SPRING);
-                bounceBackAnim.addUpdateListener(a -> {
-                    scrollOffset = (float) a.getAnimatedValue();
-                    postInvalidateOnAnimation();
-                });
-                bounceBackAnim.start();
-            }
-        }
-
-        private void triggerItemPop(WheelAction act) {
-            if (itemPopAnim != null) {
-                itemPopAnim.cancel();
-                itemPopAnim = null;
-            }
-            itemPopAnim = ValueAnimator.ofFloat(0f, 1f);
-            itemPopAnim.setDuration(240L);
-            itemPopAnim.setInterpolator(new DecelerateInterpolator(1.6f));
-            itemPopAnim.addUpdateListener(a -> {
-                act.tapPop = (float) a.getAnimatedValue();
-                postInvalidateOnAnimation();
-            });
-            itemPopAnim.start();
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            if (longPressTask != null) {
-                handler.removeCallbacks(longPressTask);
-                longPressTask = null;
-            }
-            cancelScrollAnims();
-            if (pressScaleAnim != null) {
-                pressScaleAnim.cancel();
-                pressScaleAnim = null;
-            }
-            if (itemPopAnim != null) {
-                itemPopAnim.cancel();
-                itemPopAnim = null;
-            }
-            scroller.forceFinished(true);
-            if (velocityTracker != null) {
-                velocityTracker.recycle();
-                velocityTracker = null;
-            }
-            pressedIdx = -1;
-            super.onDetachedFromWindow();
-        }
-
-        @Override
-        public void computeScroll() {
-            if (scroller.computeScrollOffset()) {
-                float maxS = maxScroll();
-                scrollOffset = Math.max(0f, Math.min(maxS, scroller.getCurrY()));
-                postInvalidateOnAnimation();
-            }
-        }
-
-        private int hitTestIndex(float x, float y) {
-            float w = getWidth();
-            float gap = dp(7);
-            float padX = dp(4);
-            float colW = (w - padX * 2f - gap - dp(5)) * 0.5f;
-            float adjY = y + scrollOffset - dp(3);
-            if (adjY < 0f) return -1;
-            int row = (int) (adjY / rowStep);
-            int col = x < (padX + colW + gap * 0.5f) ? 0 : 1;
-            int idx = row * 2 + col;
-            if (idx >= 0 && idx < wheelActions.size()) return idx;
-            return -1;
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent ev) {
-            int n = wheelActions.size();
-            if (n == 0) return false;
-            if (velocityTracker == null) velocityTracker = VelocityTracker.obtain();
-            velocityTracker.addMovement(ev);
-
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    cancelScrollAnims();
-                    scroller.forceFinished(true);
-                    downX = ev.getX();
-                    downY = ev.getY();
-                    lastY = downY;
-                    dragging = false;
-                    pressedIdx = hitTestIndex(downX, downY);
-                    if (pressedIdx >= 0) {
-                        animatePressScale(pressedIdx, 0.95f, 90L);
-                    }
-                    longPressFired = false;
-                    if (longPressTask != null) handler.removeCallbacks(longPressTask);
-                    if (pressedIdx >= 0 && pressedIdx < wheelActions.size() && wheelActions.get(pressedIdx).onLongClick != null) {
-                        final int lpIdx = pressedIdx;
-                        longPressTask = () -> {
-                            if (!isAttachedToWindow() || !sidebarOpen) return;
-                            if (pressedIdx == lpIdx && !dragging && lpIdx < wheelActions.size()) {
-                                longPressFired = true;
-                                pressedIdx = -1;
-                                animatePressScale(lpIdx, 1f, 150L);
-                                HapticFeedback.tap(this);
-                                GameSpaceAudio.playUiClick(FloatingMonitorService.this, true);
-                                Runnable lc = wheelActions.get(lpIdx).onLongClick;
-                                if (lc != null) lc.run();
-                            }
-                        };
-                        handler.postDelayed(longPressTask, 450L);
-                    }
-                    return true;
-
-                case MotionEvent.ACTION_MOVE: {
-                    float dy = ev.getY() - lastY;
-                    if (!dragging && Math.abs(ev.getY() - downY) > dp(14)) {
-                        cancelScrollAnims();
-                        dragging = true;
-                        int prevP = pressedIdx;
-                        pressedIdx = -1;
-                        if (prevP >= 0) animatePressScale(prevP, 1f, 140L);
-                        if (longPressTask != null) handler.removeCallbacks(longPressTask);
-                    }
-                    if (dragging) {
-                        float maxS = maxScroll();
-                        float next = scrollOffset - dy;
-                        if (next < 0f) next = scrollOffset - dy * 0.30f;
-                        else if (next > maxS) next = scrollOffset - dy * 0.30f;
-                        scrollOffset = next;
-                        invalidate();
-                    }
-                    lastY = ev.getY();
-                    return true;
-                }
-
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL: {
-                    if (longPressTask != null) handler.removeCallbacks(longPressTask);
-                    if (dragging) {
-                        velocityTracker.computeCurrentVelocity(1000, dp(2000));
-                        int vy = (int) -velocityTracker.getYVelocity();
-                        float maxS = maxScroll();
-                        if (scrollOffset < 0f || scrollOffset > maxS) {
-                            bounceBackIfNeeded();
-                        } else if (Math.abs(vy) > dp(120)) {
-                            scroller.fling(0, Math.round(scrollOffset), 0, vy, 0, 0, 0, Math.round(maxS));
-                            postInvalidateOnAnimation();
-                        }
-                    } else if (!longPressFired && ev.getActionMasked() == MotionEvent.ACTION_UP && pressedIdx >= 0 && pressedIdx < n) {
-                        WheelAction act = wheelActions.get(pressedIdx);
-                        HapticFeedback.tap(this);
-                        GameSpaceAudio.playUiClick(FloatingMonitorService.this, !act.active);
-                        triggerItemPop(act);
-                        if (act.onClick != null) act.onClick.run();
-                    }
-                    int relIdx = pressedIdx;
-                    pressedIdx = -1;
-                    if (relIdx >= 0 || pressAnimIdx >= 0) {
-                        animatePressScale(relIdx >= 0 ? relIdx : pressAnimIdx, 1f, 160L);
-                    }
-                    dragging = false;
-                    if (velocityTracker != null) {
-                        velocityTracker.recycle();
-                        velocityTracker = null;
-                    }
-                    return true;
-                }
-            }
-            return super.onTouchEvent(ev);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-            int n = wheelActions.size();
-            if (n == 0) return;
-
-            float w = getWidth();
-            float h = getHeight();
-            float padX = dp(4);
-            float gap = dp(7);
-            float trackReserve = dp(5);
-            float colW = (w - padX * 2f - gap - trackReserve) * 0.5f;
-            float tileH = rowStep - dp(7);
-
-            float maxS = maxScroll();
-            if (maxS > dp(4)) {
-                float trX = w - dp(3.5f);
-                barRect.set(trX, dp(6), trX + dp(2.2f), h - dp(6));
-                canvas.drawRoundRect(barRect, dp(1.5f), dp(1.5f), scrollTrackPaint);
-                float trackH = h - dp(12);
-                float thumbH = Math.max(dp(24), trackH * (h / (h + maxS)));
-                float frac = Math.max(0f, Math.min(1f, scrollOffset / maxS));
-                float thumbY = dp(6) + (trackH - thumbH) * frac;
-                scrollThumbPaint.setColor(withAlpha(accentColor, 185));
-                barRect.set(trX, thumbY, trX + dp(2.2f), thumbY + thumbH);
-                canvas.drawRoundRect(barRect, dp(1.5f), dp(1.5f), scrollThumbPaint);
-            }
-
-            for (int i = 0; i < n; i++) {
-                WheelAction act = wheelActions.get(i);
-                int row = i / 2;
-                int col = i % 2;
-                float x = padX + col * (colW + gap);
-                float y = dp(3) + row * rowStep - scrollOffset;
-                if (y + tileH < -dp(8) || y > h + dp(8)) continue;
-
-                float sc = (i == pressAnimIdx && Math.abs(pressScale - 1f) > 0.002f)
-                    ? pressScale
-                    : (act.tapPop > 0f && act.tapPop < 1f ? 1f + 0.03f * (float) Math.sin(act.tapPop * Math.PI) : 1f);
-                int tileAccent = act.ringColor != 0 ? act.ringColor : accentColor;
-
-                canvas.save();
-                canvas.scale(sc, sc, x + colW * 0.5f, y + tileH * 0.5f);
-
-                float ch = dp(7);
-                tilePath.reset();
-                tilePath.moveTo(x + ch, y);
-                tilePath.lineTo(x + colW - ch, y);
-                tilePath.lineTo(x + colW, y + ch);
-                tilePath.lineTo(x + colW, y + tileH - ch);
-                tilePath.lineTo(x + colW - ch, y + tileH);
-                tilePath.lineTo(x + ch, y + tileH);
-                tilePath.lineTo(x, y + tileH - ch);
-                tilePath.lineTo(x, y + ch);
-                tilePath.close();
-                cardFill.setColor(act.active ? 0xFF18181D : 0xFF111114);
-                cardStroke.setColor(act.active ? withAlpha(tileAccent, 210) : 0x18FFFFFF);
-                canvas.drawPath(tilePath, cardFill);
-                canvas.drawPath(tilePath, cardStroke);
-
-                float bx = x + dp(8);
-                float by = y + dp(8);
-                float bs = dp(24);
-                float bch = dp(4);
-                badgePath.reset();
-                badgePath.moveTo(bx + bch, by);
-                badgePath.lineTo(bx + bs - bch, by);
-                badgePath.lineTo(bx + bs, by + bch);
-                badgePath.lineTo(bx + bs, by + bs - bch);
-                badgePath.lineTo(bx + bs - bch, by + bs);
-                badgePath.lineTo(bx + bch, by + bs);
-                badgePath.lineTo(bx, by + bs - bch);
-                badgePath.lineTo(bx, by + bch);
-                badgePath.close();
-                badgeFill.setColor(act.active ? tileAccent : 0xFF1C1C22);
-                canvas.drawPath(badgePath, badgeFill);
-
-                Drawable ic = act.cachedDrawable;
-                if (ic != null) {
-                    int icSize = dp(14);
-                    int ix = Math.round(bx + (bs - icSize) * 0.5f);
-                    int iy = Math.round(by + (bs - icSize) * 0.5f);
-                    ic.setBounds(ix, iy, ix + icSize, iy + icSize);
-                    ic.setTint(act.active ? 0xFF0A0D12 : (act.needRoot ? 0xFF6B7280 : 0xFFE5EAF2));
-                    ic.draw(canvas);
-                }
-
-                float dotX = x + colW - dp(10);
-                float dotY = y + dp(12);
-                if (act.partialMode) {
-                    dotPaint.setStyle(Paint.Style.STROKE);
-                    dotPaint.setStrokeWidth(dp(1.6f));
-                    dotPaint.setColor(0xFFF59E0B);
-                    canvas.drawCircle(dotX, dotY, dp(3.8f), dotPaint);
-                    dotPaint.setStyle(Paint.Style.FILL);
-                    canvas.drawArc(dotX - dp(3.8f), dotY - dp(3.8f), dotX + dp(3.8f), dotY + dp(3.8f), -90f, 180f, true, dotPaint);
-                } else {
-                    dotPaint.setStyle(Paint.Style.FILL);
-                    dotPaint.setColor(act.active ? tileAccent : (act.needRoot ? 0xFF4B5563 : 0xFF333B4D));
-                    canvas.drawCircle(dotX, dotY, act.active ? dp(3f) : dp(2.2f), dotPaint);
-                }
-
-                titlePaint.setColor(act.needRoot && !act.active ? 0xFF9CA3AF : COL_TEXT_PRI);
-                titleTp.set(titlePaint);
-                String tDraw = TextUtils.ellipsize(act.title, titleTp, colW - dp(16), TextUtils.TruncateAt.END).toString();
-                canvas.drawText(tDraw, x + dp(8), y + tileH - dp(16), titlePaint);
-
-                subPaint.setColor(act.active ? tileAccent : (act.needRoot ? COL_TEXT_DIM : COL_TEXT_SEC));
-                subTp.set(subPaint);
-                String sDraw = TextUtils.ellipsize(act.subtitle, subTp, colW - dp(16), TextUtils.TruncateAt.END).toString();
-                canvas.drawText(sDraw, x + dp(8), y + tileH - dp(6), subPaint);
-
-                canvas.restore();
-            }
-        }
-    }
 }

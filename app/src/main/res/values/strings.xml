@@ -422,7 +422,7 @@
     <string name="gaming_priv_non_root">Non-Root · Basic</string>
     <string name="gaming_headline_balanced">Balanced Mode</string>
     <string name="gaming_mode_smart">Smart</string>
-    <string name="gaming_mode_eco">Eco</string>
+    <string name="gaming_mode_eco">Cooling</string>
     <string name="gaming_mode_turbo">Turbo</string>
     <string name="gaming_section_experience">Gaming experience</string>
     <string name="gaming_focus_dnd">Focus Mode (Game DND)</string>
@@ -474,7 +474,7 @@
     <string name="sentinel_approve">Approve</string>
     <string name="sentinel_deny">Deny</string>
     <string name="sentinel_blocked_label">Blocked by SentinelPolicy</string>
-    <string name="pipeline_live_diff_title">Live File Diff</string>
+    <string name="pipeline_live_diff_title">File Diff</string>
     <string name="pipeline_load_diff">Load diff</string>
     <string name="pipeline_hide_diff">Hide diff</string>
     <string name="pipeline_rollback">Rollback</string>

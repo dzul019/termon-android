@@ -423,7 +423,7 @@
     <string name="gaming_priv_non_root">Non-Root · Dasar</string>
     <string name="gaming_headline_balanced">Mode Balanced</string>
     <string name="gaming_mode_smart">Smart</string>
-    <string name="gaming_mode_eco">Hemat</string>
+    <string name="gaming_mode_eco">Cooling</string>
     <string name="gaming_mode_turbo">Turbo</string>
     <string name="gaming_section_experience">Pengalaman bermain</string>
     <string name="gaming_focus_dnd">Mode Fokus (DND Game)</string>

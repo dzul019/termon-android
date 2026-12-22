@@ -38,11 +38,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class SecurityNetworkActivity extends AppCompatActivity {
-    private final java.util.concurrent.ExecutorService bgExec = java.util.concurrent.Executors.newFixedThreadPool(2);
-    private void runBg(Runnable r) {
+    private final SecurityAuditRunner auditRunner = new SecurityAuditRunner(this);
+    final java.util.concurrent.ExecutorService bgExec = java.util.concurrent.Executors.newFixedThreadPool(2);
+    void runBg(Runnable r) {
         try { if (!bgExec.isShutdown()) bgExec.execute(r); } catch (Throwable ignored) {}
     }
-    private void runUi(Runnable r) {
+    void runUi(Runnable r) {
         runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) r.run();
         });
@@ -56,22 +57,22 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         }
         try { bgExec.shutdownNow(); } catch (Throwable ignored) {}
     }
-    private TextView tvSummary, tvDetail, tvRootModeChip, tvScanPhase, tvScanBadge, tvScanSummaryBox, tvAdblockSub, tvPingResult, tvSecurityScore;
-    private TextView tabSecAll, tabSecPrivacy, tabSecNetwork, tabSecRoot;
-    private View sectionAudit, sectionNetwork, sectionRoot, skeletonSecurity, secNetRootView;
-    private AnimatorSet secDotPulse;
-    private boolean firstRevealDone = false;
-    private LinearLayout scanChecklistContainer;
-    private ProgressBar scanProgressBar;
-    private MaterialButton btnScanMalware, btnCleanThreats;
-    private View btnScanPorts, btnAuditPermissions, btnAuditSideloadCa, btnAddWhitelist, btnPingTest, btnOpenPrivateDns;
-    private SwitchMaterial switchAdblock;
-    private boolean binding = false;
-    private boolean scanning = false;
-    private String lastAuditContext = "";
+    TextView tvSummary, tvDetail, tvRootModeChip, tvScanPhase, tvScanBadge, tvScanSummaryBox, tvAdblockSub, tvPingResult, tvSecurityScore;
+    TextView tabSecAll, tabSecPrivacy, tabSecNetwork, tabSecRoot;
+    View sectionAudit, sectionNetwork, sectionRoot, skeletonSecurity, secNetRootView;
+    AnimatorSet secDotPulse;
+    boolean firstRevealDone = false;
+    LinearLayout scanChecklistContainer;
+    ProgressBar scanProgressBar;
+    MaterialButton btnScanMalware, btnCleanThreats;
+    View btnScanPorts, btnAuditPermissions, btnAuditSideloadCa, btnAddWhitelist, btnPingTest, btnOpenPrivateDns;
+    SwitchMaterial switchAdblock;
+    boolean binding = false;
+    boolean scanning = false;
+    String lastAuditContext = "";
 
-    private ActivityResultLauncher<String> exifPhotoPicker;
-    private ActivityResultLauncher<String> shaFilePicker;
+    ActivityResultLauncher<String> exifPhotoPicker;
+    ActivityResultLauncher<String> shaFilePicker;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -405,7 +406,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         });
     }
 
-    private void setupFilterTabs() {
+    void setupFilterTabs() {
         TextView[] tabs = {tabSecAll, tabSecPrivacy, tabSecNetwork, tabSecRoot};
         for (int i = 0; i < tabs.length; i++) {
             final int idx = i;
@@ -420,7 +421,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         selectFilterTab(0);
     }
 
-    private void selectFilterTab(int idx) {
+    void selectFilterTab(int idx) {
         TextView[] tabs = {tabSecAll, tabSecPrivacy, tabSecNetwork, tabSecRoot};
         for (int i = 0; i < tabs.length; i++) {
             if (tabs[i] == null) continue;
@@ -444,7 +445,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         }
     }
 
-    private void setupPrivacyTools() {
+    void setupPrivacyTools() {
         View rowExif = findViewById(R.id.rowStripExif);
         if (rowExif != null) {
             AnimationHelper.attachPressScale(rowExif);
@@ -493,7 +494,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         }
     }
 
-    private void setupRootTools() {
+    void setupRootTools() {
         if (sectionRoot != null && !com.ilmi.termon.core.RootHandler.isRooted()) {
             sectionRoot.setAlpha(0.60f);
         }
@@ -573,7 +574,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         }
     }
 
-    private void openFirewallPicker() {
+    void openFirewallPicker() {
         runBg(() -> {
             List<SecurityToolkit.AppEntry> apps = SecurityToolkit.listUserAppsForFirewall(this);
             runUi(() -> {
@@ -605,7 +606,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         });
     }
 
-    private void openQuarantinePicker() {
+    void openQuarantinePicker() {
         runBg(() -> {
             List<SecurityToolkit.AppEntry> apps = SecurityToolkit.listUserAppsForFirewall(this, false);
             runUi(() -> {
@@ -652,7 +653,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         });
     }
 
-    private void runSideloadAndCaAudit() {
+    void runSideloadAndCaAudit() {
         scanning = true;
         setScanControlsEnabled(false);
         if (scanChecklistContainer != null) {
@@ -682,7 +683,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         });
     }
 
-    private void runDeepSecurityScan() {
+    void runDeepSecurityScan() {
         scanning = true;
         setScanControlsEnabled(false);
         if (scanChecklistContainer != null) {
@@ -733,7 +734,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         });
     }
 
-    private void renderForensicItems(List<KernelSecurityAuditor.AuditItem> items) {
+    void renderForensicItems(List<KernelSecurityAuditor.AuditItem> items) {
         scanChecklistContainer.setVisibility(View.VISIBLE);
         scanChecklistContainer.removeAllViews();
         int padV = Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 6, getResources().getDisplayMetrics()));
@@ -787,7 +788,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         }
     }
 
-    private void runPortScan() {
+    void runPortScan() {
         scanning = true;
         setScanControlsEnabled(false);
         btnCleanThreats.setVisibility(View.GONE);
@@ -857,7 +858,7 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         });
     }
 
-    private void setScanControlsEnabled(boolean enabled) {
+    void setScanControlsEnabled(boolean enabled) {
         if (btnScanMalware != null) btnScanMalware.setEnabled(enabled);
         if (btnScanPorts != null) btnScanPorts.setEnabled(enabled);
         if (btnAuditPermissions != null) btnAuditPermissions.setEnabled(enabled);
@@ -865,184 +866,12 @@ public class SecurityNetworkActivity extends AppCompatActivity {
         if (btnCleanThreats != null) btnCleanThreats.setEnabled(enabled);
     }
 
-    private void updateScanBadge(String label, int colorRes) {
-        if (tvScanBadge == null) return;
-        tvScanBadge.setVisibility(View.VISIBLE);
-        tvScanBadge.setText(label);
-        tvScanBadge.setTextColor(ContextCompat.getColor(this, colorRes));
-    }
-
-    private String formatPing(long ms) {
-        if (ms < 0) return "Timeout";
-        String qual = ms <= 50 ? Lang.t(this, "Excellent", "Sangat Baik") : (ms <= 120 ? Lang.t(this, "Good", "Baik") : Lang.t(this, "High", "Tinggi"));
-        return ms + " ms (" + qual + ")";
-    }
-
-    private void refreshSummary() {
-        runBg(() -> {
-            NetworkMonitor nm = NetworkMonitor.getInstance();
-            String connType = nm.isWifiEnabled() ? "Wi-Fi" : (nm.isMobileDataEnabled() ? Lang.t(this, "Mobile Data", "Data Seluler") : "Offline");
-            String vpn = nm.isVpnActive() ? Lang.t(this, "Active", "Aktif") : Lang.t(this, "Off", "Tidak Aktif");
-            String ip = nm.getLocalIp();
-            if (ip == null || ip.isEmpty()) ip = "-";
-            boolean rooted = SecurityToolkit.isRootAvailable();
-            boolean ad = rooted && StealthAdBlocker.isEnabled(this);
-            final String sum = Lang.t(this, "Connection: ", "Koneksi: ") + connType + " · AdBlocker " + (ad ? Lang.t(this, "Active", "Aktif") : Lang.t(this, "Off", "Nonaktif"));
-            final String det = Lang.t(this, "Local IP: ", "IP Lokal: ") + ip + " · VPN: " + vpn;
-            runUi(() -> {
-                if (tvSummary != null) tvSummary.setText(sum);
-                if (tvDetail != null) tvDetail.setText(det);
-                if (tvRootModeChip != null) {
-                    tvRootModeChip.setText(rooted ? "ROOT" : Lang.t(this, "STANDARD", "STANDAR"));
-                    tvRootModeChip.setTextColor(ContextCompat.getColor(this, rooted ? R.color.accent : R.color.text_secondary));
-                }
-                if (!firstRevealDone && skeletonSecurity != null && secNetRootView instanceof ViewGroup) {
-                    firstRevealDone = true;
-                    AnimationHelper.revealFromSkeleton(skeletonSecurity, (ViewGroup) secNetRootView);
-                }
-            });
-        });
-    }
-
-    private void runPrivacyPermissionAudit() {
-        scanning = true;
-        setScanControlsEnabled(false);
-        btnCleanThreats.setVisibility(View.GONE);
-        scanProgressBar.setVisibility(View.VISIBLE);
-        scanProgressBar.setIndeterminate(false);
-        AnimationHelper.animateProgress(scanProgressBar, 30);
-        updateScanBadge(Lang.t(this, "SCANNING", "MEMINDAI"), R.color.blue);
-        tvScanPhase.setVisibility(View.VISIBLE); tvScanPhase.setText(Lang.t(this, "Auditing camera, microphone, location & SMS permissions...", "Mengaudit izin kamera, mikrofon, lokasi & SMS..."));
-
-        runBg(() -> {
-            List<String> riskyApps = new ArrayList<>();
-            int scannedApps = 0;
-            try {
-                android.content.pm.PackageManager pm = getPackageManager();
-                List<android.content.pm.PackageInfo> pkgs = pm.getInstalledPackages(android.content.pm.PackageManager.GET_PERMISSIONS);
-                String selfPkg = getPackageName();
-                for (android.content.pm.PackageInfo pi : pkgs) {
-                    if (pi.packageName == null || pi.packageName.equals(selfPkg)) continue;
-                    if (pi.applicationInfo != null && (pi.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) continue;
-                    scannedApps++;
-                    if (pi.requestedPermissions == null) continue;
-                    boolean cam = false, mic = false, loc = false, sms = false, call = false;
-                    for (String perm : pi.requestedPermissions) {
-                        if ("android.permission.CAMERA".equals(perm)) cam = true;
-                        else if ("android.permission.RECORD_AUDIO".equals(perm)) mic = true;
-                        else if ("android.permission.ACCESS_FINE_LOCATION".equals(perm)) loc = true;
-                        else if ("android.permission.READ_SMS".equals(perm)) sms = true;
-                        else if ("android.permission.READ_CALL_LOG".equals(perm)) call = true;
-                    }
-                    int score = (cam ? 1 : 0) + (mic ? 1 : 0) + (loc ? 1 : 0) + (sms ? 2 : 0) + (call ? 2 : 0);
-                    if (score >= 4) {
-                        CharSequence lbl = pi.applicationInfo != null ? pi.applicationInfo.loadLabel(pm) : pi.packageName;
-                        String name = lbl != null ? lbl.toString() : pi.packageName;
-                        List<String> tags = new ArrayList<>();
-                        if (cam) tags.add(Lang.t(this, "Camera", "Kamera"));
-                        if (mic) tags.add(Lang.t(this, "Microphone", "Mikrofon"));
-                        if (loc) tags.add(Lang.t(this, "Location", "Lokasi"));
-                        if (sms) tags.add("SMS");
-                        if (call) tags.add(Lang.t(this, "Call Log", "Log Panggilan"));
-                        riskyApps.add(name + " (" + String.join(", ", tags) + ")");
-                    }
-                }
-            } catch (Exception ignored) {}
-
-            final int total = scannedApps;
-            StringBuilder sb = new StringBuilder();
-            if (riskyApps.isEmpty()) {
-                sb.append(Lang.t(this, "Finished checking ", "Selesai memeriksa ")).append(total).append(Lang.t(this, " user apps.\nNo apps found with high-risk surveillance permission combinations.", " aplikasi pengguna.\nTidak ditemukan aplikasi dengan kombinasi izin pengawasan berisiko tinggi."));
-            } else {
-                sb.append(Lang.t(this, "Checked ", "Diperiksa ")).append(total).append(Lang.t(this, " apps · ", " aplikasi · ")).append(riskyApps.size()).append(Lang.t(this, " request combined sensitive permissions:\n", " meminta izin sensitif gabungan:\n"));
-                int max = Math.min(10, riskyApps.size());
-                for (int i = 0; i < max; i++) {
-                    sb.append("\n• ").append(riskyApps.get(i));
-                }
-                if (riskyApps.size() > max) sb.append(Lang.t(this, "\n...and ", "\n...dan ")).append(riskyApps.size() - max).append(Lang.t(this, " more apps.", " aplikasi lainnya."));
-            }
-            final String out = sb.toString().trim();
-            lastAuditContext = out;
-            final boolean isClean = riskyApps.isEmpty();
-            runUi(() -> {
-                scanning = false;
-                setScanControlsEnabled(true);
-                AnimationHelper.animateProgress(scanProgressBar, 100);
-                tvScanSummaryBox.setVisibility(View.VISIBLE);
-                tvScanSummaryBox.setText(out);
-                updateScanBadge(isClean ? Lang.t(this, "SAFE", "AMAN") : Lang.t(this, "REVIEW", "TINJAU"), isClean ? R.color.accent : R.color.orange);
-                tvScanPhase.setVisibility(View.VISIBLE); tvScanPhase.setText(Lang.t(this, "Privacy audit complete · " + total + " apps checked", "Audit privasi selesai · " + total + " aplikasi diperiksa"));
-                AnimationHelper.pulse(tvScanBadge);
-            });
-        });
-    }
-
-    private long measureTcpConnectMs(String host, int port) {
-        long start = android.os.SystemClock.elapsedRealtime();
-        try (java.net.Socket s = new java.net.Socket()) {
-            s.connect(new java.net.InetSocketAddress(host, port), 3500);
-            return Math.max(1L, android.os.SystemClock.elapsedRealtime() - start);
-        } catch (Exception ignored) {
-            return -1L;
-        }
-    }
-
-    private void runDnsSslAudit() {
-        if (btnPingTest != null) btnPingTest.setEnabled(false);
-        tvPingResult.setText(Lang.t(this, "Measuring TCP 1.1.1.1:443, DNS & TLS encryption...", "Mengukur TCP 1.1.1.1:443, DNS & enkripsi TLS..."));
-        runBg(() -> {
-            long cfMs = measureTcpConnectMs("1.1.1.1", 443);
-            long ggMs = measureTcpConnectMs("8.8.8.8", 443);
-            boolean online = cfMs >= 0 || ggMs >= 0;
-
-            String pDnsMode = Lang.t(this, "auto/off", "otomatis/nonaktif");
-            String pDnsHost = "-";
-            try {
-                String m = android.provider.Settings.Global.getString(getContentResolver(), "private_dns_mode");
-                String h = android.provider.Settings.Global.getString(getContentResolver(), "private_dns_specifier");
-                if (m != null && !m.isEmpty()) pDnsMode = m;
-                if (h != null && !h.isEmpty()) pDnsHost = h;
-            } catch (Exception ignored) {}
-
-            String dnsIp = Lang.t(this, "Failed", "Gagal");
-            try {
-                dnsIp = java.net.InetAddress.getByName("one.one.one.one").getHostAddress();
-            } catch (Exception ignored) {}
-
-            String tlsInfo = Lang.t(this, "Connection failed", "Gagal terhubung");
-            try {
-                javax.net.ssl.SSLSocketFactory sf = (javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault();
-                try (javax.net.ssl.SSLSocket sock = (javax.net.ssl.SSLSocket) sf.createSocket()) {
-                    sock.connect(new java.net.InetSocketAddress("1.1.1.1", 443), 4500);
-                    sock.setSoTimeout(4500);
-                    javax.net.ssl.SSLParameters sslParams = sock.getSSLParameters();
-                    sslParams.setEndpointIdentificationAlgorithm("HTTPS");
-                    sock.setSSLParameters(sslParams);
-                    sock.startHandshake();
-                    javax.net.ssl.SSLSession sess = sock.getSession();
-                    if (!javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier().verify("1.1.1.1", sess)) {
-                        throw new javax.net.ssl.SSLPeerUnverifiedException("Hostname verification failed for 1.1.1.1");
-                    }
-                    tlsInfo = sess.getProtocol() + Lang.t(this, " (Secure)", " (Aman)");
-                }
-            } catch (Exception e) {
-                tlsInfo = Lang.t(this, "Failed: ", "Gagal: ") + e.getClass().getSimpleName();
-            }
-
-            final String res = "Status: " + (online ? Lang.t(this, "Connected", "Terhubung") : "Offline")
-                + " · 1.1.1.1: " + formatPing(cfMs) + " · 8.8.8.8: " + formatPing(ggMs)
-                + "\nPrivate DNS: " + pDnsMode + ("hostname".equals(pDnsMode) ? (" (" + pDnsHost + ")") : "")
-                + "\nDNS one.one.one.one -> " + dnsIp + " · TLS: " + tlsInfo;
-            lastAuditContext = res;
-            runUi(() -> {
-                if (btnPingTest != null) btnPingTest.setEnabled(true);
-                tvPingResult.setText(res);
-                refreshSummary();
-            });
-        });
-    }
-
-    @Override
+    void updateScanBadge(String label, int colorRes) { auditRunner.updateScanBadge(label, colorRes); }
+    String formatPing(long ms) { return auditRunner.formatPing(ms); }
+    void refreshSummary() { auditRunner.refreshSummary(); }
+    void runPrivacyPermissionAudit() { auditRunner.runPrivacyPermissionAudit(); }
+    long measureTcpConnectMs(String host, int port) { return auditRunner.measureTcpConnectMs(host, port); }
+    void runDnsSslAudit() { auditRunner.runDnsSslAudit(); }
     protected void onResume() {
         super.onResume();
         refreshSummary();

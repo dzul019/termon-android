@@ -500,9 +500,12 @@
                     </LinearLayout>
 
                     <ScrollView
+                        android:id="@+id/skillMentionScroll"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:overScrollMode="never">
+                        android:scrollbars="vertical"
+                        android:fadeScrollbars="false"
+                        android:overScrollMode="ifContentScrolls">
 
                         <LinearLayout
                             android:id="@+id/skillMentionList"
@@ -709,6 +712,23 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                    <TextView
+                        android:id="@+id/chipActiveMode"
+                        android:layout_width="wrap_content"
+                        android:layout_height="24dp"
+                        android:layout_gravity="start"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginBottom="4dp"
+                        android:gravity="center"
+                        android:paddingHorizontal="9dp"
+                        android:background="@drawable/bg_ripple_pill"
+                        android:textColor="@color/text"
+                        android:textSize="11sp"
+                        android:fontFamily="sans-serif-medium"
+                        android:visibility="gone"
+                        android:clickable="true"
+                        android:focusable="true"/>
+
                     <EditText
                         android:id="@+id/chatInput"
                         android:layout_width="match_parent"
@@ -749,18 +769,18 @@
 
                                 <ImageButton
                                     android:id="@+id/btnAttach"
-                                    android:layout_width="48dp"
+                                    android:layout_width="40dp"
                                     android:layout_height="48dp"
                                     android:background="@android:color/transparent"
                                     android:src="@drawable/ic_attach"
                                     android:contentDescription="@string/cd_attach_file"
-                                    android:padding="11dp"/>
+                                    android:paddingHorizontal="9dp"
+                                    android:paddingVertical="13dp"/>
 
                                 <TextView
                                     android:id="@+id/btnSkillTrigger"
-                                    android:layout_width="48dp"
+                                    android:layout_width="38dp"
                                     android:layout_height="48dp"
-                                    android:layout_marginStart="1dp"
                                     android:gravity="center"
                                     android:text="@"
                                     android:textSize="16sp"
@@ -772,10 +792,10 @@
 
                                 <ImageButton
                                     android:id="@+id/btnAiTools"
-                                    android:layout_width="48dp"
+                                    android:layout_width="40dp"
                                     android:layout_height="48dp"
-                                    android:layout_marginStart="1dp"
-                                    android:padding="11dp"
+                                    android:paddingHorizontal="9dp"
+                                    android:paddingVertical="13dp"
                                     android:scaleType="fitCenter"
                                     android:background="@android:color/transparent"
                                     android:src="@drawable/ic_ai_tune"
@@ -783,43 +803,39 @@
 
                                 <ImageButton
                                     android:id="@+id/btnEnhancePrompt"
-                                    android:layout_width="48dp"
+                                    android:layout_width="40dp"
                                     android:layout_height="48dp"
-                                    android:layout_marginStart="1dp"
-                                    android:padding="11dp"
+                                    android:paddingHorizontal="9dp"
+                                    android:paddingVertical="13dp"
                                     android:scaleType="fitCenter"
                                     android:background="@android:color/transparent"
                                     android:src="@drawable/ic_magic_wand"
                                     app:tint="@color/text_secondary"
                                     android:contentDescription="@string/cd_enhance_prompt"/>
 
-                                <TextView
-                                    android:id="@+id/chipActiveMode"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="28dp"
-                                    android:layout_marginStart="4dp"
-                                    android:layout_marginEnd="6dp"
-                                    android:gravity="center"
-                                    android:paddingHorizontal="9dp"
-                                    android:background="@drawable/bg_ripple_pill"
-                                    android:textColor="@color/text"
-                                    android:textSize="11sp"
-                                    android:fontFamily="sans-serif-medium"
-                                    android:visibility="gone"
-                                    android:clickable="true"
-                                    android:focusable="true"/>
                             </LinearLayout>
                         </HorizontalScrollView>
 
+                        <com.ilmi.termon.ui.ContextRingView
+                            android:id="@+id/ctxRingView"
+                            android:layout_width="36dp"
+                            android:layout_height="48dp"
+                            android:paddingHorizontal="7dp"
+                            android:paddingVertical="13dp"
+                            android:visibility="visible"
+                            android:background="@android:color/transparent"
+                            android:contentDescription="Context window"/>
+
                         <ImageButton
                             android:id="@+id/btnMic"
-                            android:layout_width="48dp"
+                            android:layout_width="42dp"
                             android:layout_height="48dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="4dp"
                             android:background="@android:color/transparent"
                             android:src="@drawable/ic_mic"
                             android:contentDescription="@string/cd_voice_input"
-            android:padding="11dp" />
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="13dp" />
 
                         <ImageButton
                             android:id="@+id/btnSend"

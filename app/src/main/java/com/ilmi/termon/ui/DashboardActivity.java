@@ -92,15 +92,15 @@ public class DashboardActivity extends AppCompatActivity {
         }
         viewPager.setPageTransformer((page, position) -> {
             float absPos = Math.min(1f, Math.abs(position));
-            float ease = absPos * absPos;
-            float scale = 1f - (ease * 0.025f);
-            page.setAlpha(1f);
-            page.setScaleX(scale);
-            page.setScaleY(scale);
+            page.setAlpha(1f - (absPos * 0.12f));
+            float sc = 1f - (absPos * 0.015f);
+            page.setScaleX(sc);
+            page.setScaleY(sc);
             page.setTranslationX(absPos >= 1f ? 0f : -position * page.getWidth() * 0.04f);
         });
 
         viewPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+
             @Override
             public void onPageSelected(int position) {
                 if (position < 0 || position > 1) return;
@@ -185,17 +185,25 @@ public class DashboardActivity extends AppCompatActivity {
             return true;
         } else if (id == R.id.nav_security) {
             startActivity(new Intent(this, SecurityNetworkActivity.class));
-            overridePendingTransition(R.anim.tab_enter_right, R.anim.tab_exit_left);
+            applyOpenTabTransition();
             return false;
         } else if (id == R.id.nav_ai) {
             startActivity(new Intent(this, AgentActivity.class));
-            overridePendingTransition(R.anim.tab_enter_right, R.anim.tab_exit_left);
+            applyOpenTabTransition();
             return false;
         } else if (id == R.id.nav_settings) {
             startActivity(new Intent(this, SettingsActivity.class));
-            overridePendingTransition(R.anim.tab_enter_right, R.anim.tab_exit_left);
+            applyOpenTabTransition();
             return false;
         }
         return false;
+    }
+
+    private void applyOpenTabTransition() {
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.tab_enter_right, R.anim.tab_exit_left);
+        } else {
+            overridePendingTransition(R.anim.tab_enter_right, R.anim.tab_exit_left);
+        }
     }
 }

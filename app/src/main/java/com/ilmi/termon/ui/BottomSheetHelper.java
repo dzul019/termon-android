@@ -99,6 +99,215 @@ public class BottomSheetHelper {
         return dialog;
     }
 
+    public static void applyTransparentHost(BottomSheetDialog dialog) {
+        if (dialog == null) return;
+        dialog.setOnShowListener(d -> {
+            try {
+                FrameLayout bs = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+                if (bs != null) {
+                    bs.setBackgroundColor(Color.TRANSPARENT);
+                    com.google.android.material.bottomsheet.BottomSheetBehavior<FrameLayout> beh =
+                        com.google.android.material.bottomsheet.BottomSheetBehavior.from(bs);
+                    beh.setSkipCollapsed(true);
+                    beh.setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+                }
+            } catch (Throwable ignored) {}
+        });
+    }
+
+
+    public static void applyExpandableSheet(BottomSheetDialog dialog, View root) {
+        if (dialog == null || root == null) return;
+        Context ctx = root.getContext();
+        final int cardColor = ContextCompat.getColor(ctx, R.color.card);
+        final float maxRadius = dp(ctx, 24);
+        final float[] radii = new float[]{maxRadius, maxRadius, maxRadius, maxRadius, 0f, 0f, 0f, 0f};
+        final GradientDrawable sheetBg = new GradientDrawable();
+        sheetBg.setColor(cardColor);
+        sheetBg.setCornerRadii(radii);
+        root.setBackground(sheetBg);
+
+        final int origL = root.getPaddingLeft();
+        final int origT = root.getPaddingTop();
+        final int origR = root.getPaddingRight();
+        final int origB = root.getPaddingBottom();
+        final int[] statusBarTop = {0};
+        final int[] navBarBottom = {0};
+        final int[] imeBottom = {0};
+        final int[] lastExtraTop = {-1};
+        final int[] lastNavBottom = {-1};
+        final int[] lastRadiusPx = {-1};
+        final float[] lastSlideOffset = {0f};
+        final com.google.android.material.bottomsheet.BottomSheetBehavior<FrameLayout>[] behRef = new com.google.android.material.bottomsheet.BottomSheetBehavior[1];
+
+        final Runnable applyInsetsAndCorners = () -> {
+            float t = Math.max(0f, Math.min(1f, lastSlideOffset[0]));
+            float r = maxRadius * (1f - t);
+            int rPx = Math.round(r);
+            if (rPx != lastRadiusPx[0]) {
+                lastRadiusPx[0] = rPx;
+                radii[0] = r;
+                radii[1] = r;
+                radii[2] = r;
+                radii[3] = r;
+                sheetBg.setCornerRadii(radii);
+            }
+            int extraTop = Math.round(statusBarTop[0] * t);
+            int bottomPad = Math.max(navBarBottom[0], imeBottom[0]);
+            if (extraTop != lastExtraTop[0] || bottomPad != lastNavBottom[0]) {
+                lastExtraTop[0] = extraTop;
+                lastNavBottom[0] = bottomPad;
+                root.setPadding(origL, origT + extraTop, origR, origB + bottomPad + dp(ctx, 8));
+            }
+        };
+
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            androidx.core.graphics.Insets sysBars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+            androidx.core.graphics.Insets ime = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.ime());
+            statusBarTop[0] = sysBars.top;
+            navBarBottom[0] = sysBars.bottom;
+            imeBottom[0] = ime.bottom;
+            if (ime.bottom > 0 && behRef[0] != null
+                && behRef[0].getState() != com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED) {
+                behRef[0].setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+            }
+            applyInsetsAndCorners.run();
+            return insets;
+        });
+
+        android.view.Window w = dialog.getWindow();
+        if (w != null) {
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false);
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(cardColor);
+            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            boolean isLightCard = androidx.core.graphics.ColorUtils.calculateLuminance(cardColor) > 0.5;
+            androidx.core.view.WindowInsetsControllerCompat ic =
+                androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView());
+            if (ic != null) {
+                ic.setAppearanceLightStatusBars(isLightCard);
+                ic.setAppearanceLightNavigationBars(isLightCard);
+            }
+        }
+
+        dialog.setOnShowListener(d -> {
+            try {
+                View containerV = dialog.findViewById(com.google.android.material.R.id.container);
+                if (containerV != null) containerV.setFitsSystemWindows(false);
+                View coordV = dialog.findViewById(com.google.android.material.R.id.coordinator);
+                if (coordV != null) coordV.setFitsSystemWindows(false);
+                FrameLayout bs = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+                if (bs != null) {
+                    bs.setFitsSystemWindows(false);
+                    bs.setBackgroundColor(Color.TRANSPARENT);
+                    ViewGroup.LayoutParams bslp = bs.getLayoutParams();
+                    if (bslp != null) {
+                        bslp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                        bs.setLayoutParams(bslp);
+                    }
+                    ViewGroup.LayoutParams rlp = root.getLayoutParams();
+                    if (rlp != null) {
+                        rlp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                        root.setLayoutParams(rlp);
+                    }
+                    final com.google.android.material.bottomsheet.BottomSheetBehavior<FrameLayout> beh =
+                        com.google.android.material.bottomsheet.BottomSheetBehavior.from(bs);
+                    behRef[0] = beh;
+                    beh.setFitToContents(false);
+                    beh.setHalfExpandedRatio(0.58f);
+                    beh.setSkipCollapsed(true);
+                    beh.addBottomSheetCallback(new com.google.android.material.bottomsheet.BottomSheetBehavior.BottomSheetCallback() {
+                        @Override
+                        public void onStateChanged(View bottomSheet, int newState) {
+                            if (newState == com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED) {
+                                lastSlideOffset[0] = 1f;
+                                applyInsetsAndCorners.run();
+                            } else if (newState == com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_HALF_EXPANDED) {
+                                lastSlideOffset[0] = 0f;
+                                applyInsetsAndCorners.run();
+                            }
+                        }
+
+                        @Override
+                        public void onSlide(View bottomSheet, float slideOffset) {
+                            float normalized = (slideOffset - 0.15f) / 0.85f;
+                            if (normalized < 0f) normalized = 0f;
+                            if (normalized > 1f) normalized = 1f;
+                            lastSlideOffset[0] = normalized;
+                            applyInsetsAndCorners.run();
+                        }
+                    });
+                    beh.setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_HALF_EXPANDED);
+                }
+                androidx.core.view.ViewCompat.requestApplyInsets(root);
+            } catch (Throwable ignored) {}
+        });
+    }
+
+    public static void applyFullScreenSheet(BottomSheetDialog dialog, View root) {
+        if (dialog == null || root == null) return;
+        Context ctx = root.getContext();
+        int cardColor = ContextCompat.getColor(ctx, R.color.card);
+        root.setBackgroundColor(cardColor);
+        final int origL = root.getPaddingLeft();
+        final int origT = root.getPaddingTop();
+        final int origR = root.getPaddingRight();
+        final int origB = root.getPaddingBottom();
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                    | androidx.core.view.WindowInsetsCompat.Type.ime()
+            );
+            v.setPadding(origL, origT + bars.top, origR, origB + bars.bottom);
+            return insets;
+        });
+        android.view.Window w = dialog.getWindow();
+        if (w != null) {
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false);
+            w.setStatusBarColor(Color.TRANSPARENT);
+            w.setNavigationBarColor(cardColor);
+            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            boolean isLightCard = androidx.core.graphics.ColorUtils.calculateLuminance(cardColor) > 0.5;
+            androidx.core.view.WindowInsetsControllerCompat ic =
+                androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView());
+            if (ic != null) {
+                ic.setAppearanceLightStatusBars(isLightCard);
+                ic.setAppearanceLightNavigationBars(isLightCard);
+            }
+        }
+        dialog.setOnShowListener(d -> {
+            try {
+                View containerV = dialog.findViewById(com.google.android.material.R.id.container);
+                if (containerV != null) containerV.setFitsSystemWindows(false);
+                View coordV = dialog.findViewById(com.google.android.material.R.id.coordinator);
+                if (coordV != null) coordV.setFitsSystemWindows(false);
+                FrameLayout bs = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+                if (bs != null) {
+                    bs.setFitsSystemWindows(false);
+                    bs.setBackgroundColor(Color.TRANSPARENT);
+                    ViewGroup.LayoutParams bslp = bs.getLayoutParams();
+                    if (bslp != null) {
+                        bslp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                        bs.setLayoutParams(bslp);
+                    }
+                    ViewGroup.LayoutParams rlp = root.getLayoutParams();
+                    if (rlp != null) {
+                        rlp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                        root.setLayoutParams(rlp);
+                    }
+                    com.google.android.material.bottomsheet.BottomSheetBehavior<FrameLayout> beh =
+                        com.google.android.material.bottomsheet.BottomSheetBehavior.from(bs);
+                    beh.setSkipCollapsed(true);
+                    beh.setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+                    bs.post(() -> {
+                        try { beh.setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED); } catch (Throwable ignored) {}
+                    });
+                }
+                androidx.core.view.ViewCompat.requestApplyInsets(root);
+            } catch (Throwable ignored) {}
+        });
+    }
+
     public static void showOptions(Context ctx, String title, String subtitle, String[] options, int selectedIndex, OnOptionSelected callback) {
         if (!isContextAlive(ctx)) return;
         LinearLayout root = new LinearLayout(ctx);
@@ -239,7 +448,7 @@ public class BottomSheetHelper {
         }
 
         if (options.length > 6) {
-            ScrollView sv = new ScrollView(ctx);
+            androidx.core.widget.NestedScrollView sv = new androidx.core.widget.NestedScrollView(ctx);
             sv.setVerticalScrollBarEnabled(false);
             int maxH = Math.round(ctx.getResources().getDisplayMetrics().heightPixels * 0.55f);
             sv.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
@@ -266,7 +475,7 @@ public class BottomSheetHelper {
 
         if (message != null && !message.isEmpty()) {
             final int maxH = Math.round(ctx.getResources().getDisplayMetrics().heightPixels * 0.48f);
-            android.widget.ScrollView sv = new android.widget.ScrollView(ctx) {
+            androidx.core.widget.NestedScrollView sv = new androidx.core.widget.NestedScrollView(ctx) {
                 @Override
                 protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
                     super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST));

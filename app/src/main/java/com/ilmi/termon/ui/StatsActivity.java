@@ -107,7 +107,7 @@ public class StatsActivity extends AppCompatActivity {
                 float d = getResources().getDisplayMetrics().density;
                 int p = Math.round(20 * d);
                 box.setPadding(p, Math.round(16 * d), p, p);
-                box.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this, R.color.card));
+                box.setBackgroundResource(R.drawable.sheet_bg);
 
                 android.widget.TextView titleTv = new android.widget.TextView(this);
                 titleTv.setText(Lang.t(this, "Sensor Check Result", "Hasil Cek Sensor"));
@@ -135,6 +135,7 @@ public class StatsActivity extends AppCompatActivity {
                 box.addView(closeBtn);
 
                 bsd.setContentView(box);
+                BottomSheetHelper.applyTransparentHost(bsd);
                 bsd.show();
             });
         }
