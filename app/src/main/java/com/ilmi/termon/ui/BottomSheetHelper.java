@@ -266,7 +266,7 @@ public class BottomSheetHelper {
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false);
             w.setStatusBarColor(Color.TRANSPARENT);
             w.setNavigationBarColor(cardColor);
-            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
             boolean isLightCard = androidx.core.graphics.ColorUtils.calculateLuminance(cardColor) > 0.5;
             androidx.core.view.WindowInsetsControllerCompat ic =
                 androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView());
