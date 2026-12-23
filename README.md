@@ -62,22 +62,21 @@ Seluruh izin di bawah ini sesuai dengan deklarasi aktual di `app/src/main/Androi
 - `BotController.java`, `ContextManager.java`, `EventBus.java`, `GoalManager.java`, `SubTaskEngine.java`, `TaskPipelineTracker.java`: Pengendali bot lokal, manajemen konteks/tujuan bertahap, pelacakan pipeline tugas, dan bus event internal.
 
 ### 3. AI Client, Konfigurasi & Suara (`com.ilmi.termon.ai` & `com.ilmi.termon.config`)
-- `WorkerAI.java`: Klien HTTP/SSE multi-provider (Gemini, OpenAI, Claude, Groq, OpenRouter, DeepSeek, Custom) dengan dukungan prompt caching (`cache_control` / `prompt_cache_key`), manajemen koneksi paralel, retry `Retry-After` + backoff + jitter, dan isolasi override untuk Model Pendamping.
-- `AIClient.java` & `DeviceState.java`: Pembungkus klien ringkas dan pembaca status perangkat real-time untuk konteks AI.
+- `WorkerAI.java`, `NativeToolBridge.java`, `WorkerAIMediaAndModels.java`: Klien HTTP/SSE multi-provider (Gemini, OpenAI, Claude, Groq, OpenRouter, DeepSeek, Custom) dengan dukungan prompt caching (`cache_control` / `prompt_cache_key`), manajemen koneksi paralel, retry `Retry-After` + backoff + jitter, dan isolasi override untuk Model Pendamping.
 - `CloudTtsPlayer.java`, `EdgeTtsClient.java`, `SpokenNarrator.java`: Mesin teks-ke-suara streaming (Edge Neural TTS dengan verifikasi TLS hostname dan fallback otomatis ke TTS perangkat) serta pemecah narasi Bahasa Indonesia.
 - `HabitMemory.java`: Pencatat kebiasaan interaksi pengguna untuk personalisasi respons.
-- `AIConfig.java`, `ScreenApiConfig.java`, `ProfileState.java`, `WorkerConfig.java`: Konfigurasi provider/model/endpoint utama dan pendamping (disimpan terenkripsi via `SecurePrefs`), serta state profil aktif perangkat.
+- `AIConfig.java`, `ScreenApiConfig.java`, `ProfileState.java`: Konfigurasi provider/model/endpoint utama dan pendamping (disimpan terenkripsi via `SecurePrefs`), serta state profil aktif perangkat.
 
 ### 4. AI Layar, Vision & Eksekusi Aksi (`com.ilmi.termon.vision`, `com.ilmi.termon.action`, `com.ilmi.termon.service`)
 - `TermonAccessibilityService.java`: Layanan aksesibilitas untuk membaca hierarki UI, klik/scroll/ketik otomatis, diff cache `[UNCHANGED]`, dan cache frame screenshot Base64 berdurasi 4 detik agar hemat CPU/RAM.
 - `ScreenCapture.java`, `ScreenState.java`, `VisionAgent.java`, `VisionPromptBuilder.java`: Pengambil tangkapan layar ter-downsample JPEG (anti-OOM), deteksi perubahan layar berbasis hash 64-bit FNV-1a, dan penyusun prompt vision berindeks elemen `[1]` dengan kontrak verifikasi aksi.
-- `ActionExecutor.java`, `BrowserAgent.java`, `FileAgent.java`, `ClipboardManager.java`, `SmsManager.java`: Eksekutor aksi perangkat tervalidasi dengan pembatasan ketat jalur file ke direktori sandbox sesi.
+- `ActionExecutor.java`, `BrowserAgent.java`, `FileAgent.java`, `ClipboardManager.java`: Eksekutor aksi perangkat tervalidasi dengan pembatasan ketat jalur file ke direktori sandbox sesi.
 - `SystemManagerService.java`, `ThermalDaemonService.java`, `TermonNotificationListener.java`, `TermonReminderReceiver.java`: Layanan manajemen sistem, daemon suhu, pembaca notifikasi, dan pemicu pengingat.
 
 ### 5. Performa Inti, Game Space & Overlay (`com.ilmi.termon.core`, `com.ilmi.termon.monitor`, `com.ilmi.termon.perception`, `com.ilmi.termon.tile`)
 - `CoreController.java`, `GPUManager.java`, `AntiFpsDropEngine.java`, `DailyPerfEngine.java`, `AdaptiveRefresh.java`: Pengatur profil performa, governor CPU/GPU, stabilisasi frame rate, dan refresh rate layar.
 - `ChargingManager.java`, `ChargingAnalyzer.java`, `BatteryDrainTracker.java`: Kontrol bypass charging ber-watchdog (dengan validasi path sysfs ketat), batas cas, dan analisis konsumsi baterai.
-- `CapabilityScanner.java`, `AppProfileManager.java`, `GameDetector.java`, `BehaviorAnalyzer.java`: Deteksi kemampuan kernel/root/Shizuku, profil per-aplikasi, dan deteksi peluncuran game otomatis.
+- `SuArgs.java`, `CapabilityScanner.java`, `AppProfileManager.java`, `GameDetector.java`: Deteksi kemampuan kernel/root/Shizuku, profil per-aplikasi, dan deteksi peluncuran game otomatis.
 - `FloatingMonitorService.java`, `VirtualPopupWindow.java`, `PopupUserService.java`: Overlay HUD real-time (FPS/suhu/RAM/ping), sidebar game, dan jendela melayang VirtualDisplay via Shizuku/Root.
 - `GameSpaceAudio.java`, `GameLaunchBannerOverlay.java`, `GameSessionSummaryOverlay.java`, `ScreenRecordService.java`: Audio EQ (Footstep Boost), banner peluncuran game, ringkasan sesi, dan perekam layar.
 - `AudioCapture.java`, `ContextProbe.java`, `NetworkMonitor.java`, `SensorFusion.java`: Pengumpul data sensor fisik, jaringan, dan audio perangkat.
@@ -86,7 +85,6 @@ Seluruh izin di bawah ini sesuai dengan deklarasi aktual di `app/src/main/Androi
 ### 6. Keamanan, Penyimpanan & Utilitas (`com.ilmi.termon.security`, `com.ilmi.termon.storage`, `com.ilmi.termon.utils`)
 - `SecurePrefs.java`, `SecurityManager.java`, `SignatureChecker.java`: Enkripsi lokal untuk API key dan token menggunakan Android Keystore serta verifikasi integritas aplikasi.
 - `SecurityScanner.java`, `SecurityToolkit.java`, `KernelSecurityAuditor.java`: Audit izin sensitif, deteksi sideload, cek port lokal, penghapus EXIF foto, dan audit keamanan kernel.
-- `MemoryDatabase.java`, `TaskDatabase.java`, `SkillRegistry.java`, `EventLogger.java`: Basis data SQLite (mode WAL aktif) untuk memori terstruktur, tugas, skill, dan log kejadian.
 - `BootAnimationManager.java`: Pembuat dan pemasang custom `bootanimation.zip` (Root) dengan validasi anti-Zip Bomb dan pengemasan ulang `STORED`.
 - `BackupManager.java`, `CrashReporter.java`, `HapticFeedback.java`, `PermissionHelper.java`, `RootSession.java`, `SmartNotifications.java`: Cadangan pengaturan, pelapor crash, umpan balik haptik, helper izin, dan notifikasi pintar.
 
@@ -98,31 +96,31 @@ Seluruh izin di bawah ini sesuai dengan deklarasi aktual di `app/src/main/Androi
 
 ### 8. Native C/C++ & AIDL (`app/src/main/native` & `app/src/main/aidl`)
 - `native-lib.cpp` & `CMakeLists.txt`: Titik masuk JNI dan konfigurasi kompilasi CMake untuk ABI `arm64-v8a` dan `armeabi-v7a`.
-- `root/`: `thermal_native.cpp`, `gpu_native.cpp`, `sysman.cpp`, `sysman_extended.cpp`, `sysopt.cpp`, `process_profiler.cpp`, `shell_bridge.cpp`, `agent_bridge.cpp`, `uinput_engine.cpp`, `security_scanner.cpp`, `encrypt.cpp`, `root_daemon.cpp`.
+- `root/`: `thermal_native.cpp`, `gpu_native.cpp`, `sysman.cpp`, `sysman_extended.cpp`, `process_profiler.cpp`, `shell_bridge.cpp`, `agent_bridge.cpp`, `uinput_engine.cpp`, `security_scanner.cpp`, `encrypt.cpp`.
 - `anti/`: `integrity.cpp` (pemeriksaan integritas lokal opsional untuk APK dan pustaka native; stub anti-debug, anti-Frida, anti-hook, anti-ptrace, dan self-destruct telah dihapus sepenuhnya demi auditabilitas open-source).
 - `daemon/thermald_daemon.c`: Daemon pemantau suhu ringan berbasis C.
 - `aidl/`: Kontrak IPC `IShellUserService` untuk integrasi Shizuku tanpa root.
 
-## Catatan Rilis v1.0.1
+## Catatan Rilis v1.0.3.1
 
-- **Resolusi Per-Game Anti-Gagal (Android 12-16 & ROM OEM)**: Perbaikan jalur `ShizukuBridge` (`device_config` + `cmd game` multi-fallback + `am force-stop` saat skala berubah) serta penghapusan false-positive `dumpsys game` global agar pengaturan resolusi game berjalan konsisten di Infinix XOS dan ROM OEM lainnya.
-- **Anti-Spam Pop-Up Game Saat Bermain**: Filter overlay transien OEM/sistem, perlindungan sesi saat sidebar atau aplikasi mengambang dibuka, serta cooldown banner peluncuran game agar notifikasi resolusi/mode game tidak muncul berulang di tengah pertandingan.
-- **Sidebar Game Mepet Tepi & Proporsional**: Penyesuaian window edge-to-edge (`FLAG_LAYOUT_NO_LIMITS` + `setFitInsetsTypes(0)`), kompensasi punch-hole pada padding dalam, lebar adaptif terhadap dimensi layar nyata agar header `TERMON` dan label aksi tidak terpotong, serta sinkronisasi otomatis saat rotasi layar.
-- **Grafik Tren Suhu Dual CPU/GPU**: Pemisahan seri CPU dan GPU tanpa fallback baterai, touch-scrub riwayat 12 jam, dan garis baseline instan sejak sampel pertama.
-- **Keamanan & Transparansi Build**: Penghapusan stub native `anti/` yang tidak terpakai dan publikasi otomatis checksum `SHA-256` pada setiap rilis GitHub Actions.
+- **Native tool calling**: mendukung `tools` dan `tool_calls` (OpenAI-compatible) untuk 9 tool utama (`outline`, `read`, `grep`, `find`, `write`, `patch`, `check_code`, `rollback`, dan `run_tool`), dengan fallback teks yang sudah dirapikan agar tidak membocorkan JSON mentah.
+- **Perbaikan bug pipeline tugas**: agen tidak lagi berhenti terlalu cepat saat tugas belum selesai, batas langkah mode tugas dinaikkan ke 200, pembacaan file besar dipecah per rentang baris, dan status tugas parsial ditandai jelas.
+- **Optimisasi prompt cache**: `systemPrompt` dijaga stabil selama satu run dan pembacaan file besar diarahkan lewat `outline`, `grep`, lalu `read` per blok.
+- **Perbaikan bug pencarian model AI**: menghilangkan padding keyboard ganda (double IME padding) di bottom sheet `Pilih Model AI` supaya kolom cari dan daftar model tidak tertutup ruang putih kosong.
+- **Root (`SuArgs`) & modularisasi**: pemanggilan `su` dirapikan ke satu tempat, file besar dipecah ke modul terpisah, dan terjemahan `pt-BR` dari `@LordFireRJ` (#1) tetap dipertahankan.
 
 ## Instalasi & Verifikasi APK
 
-1. **Verifikasi Checksum SHA-256**: Unduh `Termon-v1.0.1-release.apk` beserta file `Termon-v1.0.1-release.apk.sha256` dari GitHub Releases, lalu cocokan nilai hash-nya dengan output log build publik pada tab **GitHub Actions**:
+1. **Verifikasi Checksum SHA-256**: Unduh `Termon-v1.0.3.1-release.apk` beserta file `Termon-v1.0.3.1-release.apk.sha256` dari GitHub Releases, lalu cocokan nilai hash-nya dengan output log build publik pada tab **GitHub Actions**:
 
 ```bash
-sha256sum -c Termon-v1.0.1-release.apk.sha256
+sha256sum -c Termon-v1.0.3.1-release.apk.sha256
 ```
 
 2. **Instalasi Bersih**: Pasang APK melalui **ADB**, installer standar Android, atau Shizuku:
 
 ```bash
-adb install Termon-v1.0.1-release.apk
+adb install Termon-v1.0.3.1-release.apk
 ```
 
 3. **Build Sendiri dari Source**: Untuk kontrol penuh atas biner yang terpasang, kompilasi langsung dari kode sumber di repositori ini menggunakan instruksi di bawah.
