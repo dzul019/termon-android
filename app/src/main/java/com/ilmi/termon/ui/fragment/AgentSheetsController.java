@@ -1380,7 +1380,7 @@ final class AgentSheetsController {
                  .append('|').append(snap.checksPassed).append('|').append(snap.checksFailed)
                  .append('|').append(snap.deepToolsUsed);
             for (com.ilmi.termon.agent.TaskPipelineTracker.StageSnapshot st : snap.stages) {
-                sigSb.append(';').append(st.status).append(':').append(st.evidences.size());
+                sigSb.append(';').append(st.status).append(':').append(st.evidences.size()); for (String evSig : st.evidences) sigSb.append(',').append(evSig);
             }
             for (com.ilmi.termon.agent.SandboxDiffEngine.FileDiffSummary df : diffs) {
                 sigSb.append('#').append(df.relPath).append(':').append(df.addedLines).append(':').append(df.removedLines).append(':').append(df.updatedAtMs);
