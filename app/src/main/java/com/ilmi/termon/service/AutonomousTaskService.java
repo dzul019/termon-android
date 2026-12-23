@@ -19,6 +19,7 @@ public class AutonomousTaskService extends Service {
     public static final String ACTION_UPDATE = "com.ilmi.termon.action.AUTO_TASK_UPDATE";
     public static final String ACTION_STOP = "com.ilmi.termon.action.AUTO_TASK_STOP";
     public static final String EXTRA_STATUS = "extra_status";
+    public static final String EXTRA_USER_CANCEL = "extra_user_cancel";
     private static final String CHANNEL_ID = "termon_autonomous_task";
     private static final int NOTIF_ID = 4203;
     private static volatile boolean running = false;
@@ -75,7 +76,10 @@ public class AutonomousTaskService extends Service {
         String status = intent != null ? intent.getStringExtra(EXTRA_STATUS) : "Mode Tugas aktif...";
         if (status == null || status.trim().isEmpty()) status = "Mode Tugas aktif...";
         if (ACTION_STOP.equals(action)) {
-            AutonomousTaskRunner.requestStop();
+            boolean userCancel = intent != null && intent.getBooleanExtra(EXTRA_USER_CANCEL, false);
+            if (userCancel) {
+                AutonomousTaskRunner.requestStop();
+            }
             running = false;
             stopForeground(true);
             stopSelf();
@@ -121,6 +125,7 @@ public class AutonomousTaskService extends Service {
     private Notification buildNotification(String statusText) {
         Intent stopIntent = new Intent(this, AutonomousTaskService.class);
         stopIntent.setAction(ACTION_STOP);
+        stopIntent.putExtra(EXTRA_USER_CANCEL, true);
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             piFlags |= PendingIntent.FLAG_IMMUTABLE;

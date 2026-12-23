@@ -100,11 +100,7 @@ public class ThermaldWidgetActionReceiver extends BroadcastReceiver {
                         try {
                             AntiFpsDropEngine.runQuickMemoryAndTrim(app, ShizukuBridge.isReady());
                         } catch (Throwable ignored) {}
-                        new Handler(Looper.getMainLooper()).post(() -> {
-                            try {
-                                Toast.makeText(app, Lang.t(app, "Cooling Mode (Non-Root): RAM refresh", "Cooling Mode (Non-Root): penyegaran RAM"), Toast.LENGTH_SHORT).show();
-                            } catch (Throwable ignored) {}
-                        });
+
                     }
                     ProfileState.syncAllSurfaces(app);
                 }

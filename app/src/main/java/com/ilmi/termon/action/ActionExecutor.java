@@ -135,7 +135,16 @@ public class ActionExecutor {
 
             action.markExecuted(result);
             SafetyGuard.getInstance().recordAction(action);
-            RateLimiter.getInstance().recordSuccess(RateLimiter.TASK_EXECUTION);
+            String lowRes = result != null ? result.toLowerCase(java.util.Locale.ROOT) : "";
+            boolean isFail = lowRes.startsWith("app not found") || lowRes.startsWith("open app error")
+                || lowRes.startsWith("failed") || lowRes.startsWith("error")
+                || lowRes.startsWith("invalid") || lowRes.startsWith("no url")
+                || lowRes.startsWith("unknown action");
+            if (isFail) {
+                RateLimiter.getInstance().recordFailure(RateLimiter.TASK_EXECUTION);
+            } else {
+                RateLimiter.getInstance().recordSuccess(RateLimiter.TASK_EXECUTION);
+            }
             return result;
 
         } catch (Exception e) {

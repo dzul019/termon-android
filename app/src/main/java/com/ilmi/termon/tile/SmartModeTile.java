@@ -75,18 +75,7 @@ public class SmartModeTile extends TileService {
                     GPUManager.balanced();
                 }
             } catch (Throwable ignored) {}
-            final String msg;
-            if (enable) {
-                msg = privileged
-                    ? Lang.t(app, "Smart Mode: Adaptive Active", "Smart Mode: Adaptif Aktif")
-                    : Lang.t(app, "Smart Mode: Adaptive (Basic, no kernel control)", "Smart Mode: Adaptif (Dasar, tanpa kontrol kernel)");
-            } else {
-                msg = Lang.t(app, "Smart Mode: Manual", "Smart Mode: Manual");
-            }
-            main.post(() -> {
-                applyVisual(enable);
-                Toast.makeText(app, msg, Toast.LENGTH_SHORT).show();
-            });
+            main.post(() -> applyVisual(enable));
             ProfileState.syncAllSurfacesExcept(app, SmartModeTile.class);
         }).start();
     }

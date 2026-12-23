@@ -193,7 +193,7 @@
     "API": "A P I",
     "APK": "A P K",
     "URL": "U R L",
-    "JSON": "jison",
+    "JSON": "jeison",
     "HTML": "H T M L",
     "CSS": "C S S",
     "UI": "tampilan",
@@ -205,7 +205,7 @@
     "RAM": "memori",
     "GPU": "grafis",
     "SDK": "S D K",
-    "HTTP": "H T T P",
-    "HTTPS": "H T T P S"
+    "HTTPS": "H T T P S",
+    "HTTP": "H T T P"
   }
 }

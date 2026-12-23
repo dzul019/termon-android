@@ -23,8 +23,8 @@ public class FileAgent {
     private static final int MAX_READ_LINES = 1000;
     private static final int MAX_ZIP_ENTRIES = 2000;
     private static final long MAX_ZIP_BYTES = 50L * 1024L * 1024L;
-    private static final String[] READ_WHITELIST = {"/sdcard", "/storage", "/data/local/tmp", "/data/data/com.ilmi.termon/files/ai_sandbox/sessions"};
-    private static final String[] WRITE_WHITELIST = {"/sdcard", "/data/local/tmp", "/data/data/com.ilmi.termon/files/ai_sandbox/sessions"};
+    private static final String[] READ_WHITELIST = {"/sdcard", "/storage", "/data/local/tmp"};
+    private static final String[] WRITE_WHITELIST = {"/sdcard", "/data/local/tmp"};
 
     public static FileAgent getInstance() {
         if (instance == null) {
@@ -413,9 +413,16 @@ public class FileAgent {
         try {
             String canonical = new File(path).getCanonicalPath();
             if (com.ilmi.termon.agent.CodebaseIntelligence.isSensitivePath(canonical)) return false;
+            android.content.Context ctx = com.ilmi.termon.agent.AgentBrain.getAppContext();
+            if (ctx != null) {
+                String sandboxCanon = new File(ctx.getFilesDir(), "ai_sandbox/sessions").getCanonicalPath();
+                if (canonical.equals(sandboxCanon) || canonical.startsWith(sandboxCanon + File.separator)) {
+                    return true;
+                }
+            }
             for (String allowed : whitelist) {
                 String allowedCanon = new File(allowed).getCanonicalPath();
-                if (canonical.equals(allowedCanon) || canonical.startsWith(allowedCanon + "/")) {
+                if (canonical.equals(allowedCanon) || canonical.startsWith(allowedCanon + File.separator)) {
                     return true;
                 }
             }

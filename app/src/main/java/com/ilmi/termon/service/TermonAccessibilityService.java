@@ -54,16 +54,16 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
 
 public class TermonAccessibilityService extends AccessibilityService {
-    private static volatile WeakReference<TermonAccessibilityService> instanceRef = new WeakReference<>(null);
-    private static final String SELF_PKG = "com.ilmi.termon";
-    private static final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private static final AtomicBoolean gestureBusy = new AtomicBoolean(false);
-    private static final AtomicLong gestureGen = new AtomicLong(0L);
-    private static final AtomicLong captureGen = new AtomicLong(0L);
-    private static volatile long autoAcceptMediaProjUntilMs = 0L;
-    private volatile boolean destroyed = false;
+    static volatile WeakReference<TermonAccessibilityService> instanceRef = new WeakReference<>(null);
+    static final String SELF_PKG = "com.ilmi.termon";
+    static final Handler mainHandler = new Handler(Looper.getMainLooper());
+    static final AtomicBoolean gestureBusy = new AtomicBoolean(false);
+    static final AtomicLong gestureGen = new AtomicLong(0L);
+    static final AtomicLong captureGen = new AtomicLong(0L);
+    static volatile long autoAcceptMediaProjUntilMs = 0L;
+    volatile boolean destroyed = false;
 
-    private static final String[] AD_SKIP_LABELS = {
+    static final String[] AD_SKIP_LABELS = {
         "lewati iklan", "skip ad", "skip ads", "lewati", "lain kali",
         "not now", "no thanks", "tidak, terima kasih", "tutup iklan"
     };
@@ -95,22 +95,22 @@ public class TermonAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static volatile List<NodeSnapshot> lastSnapshots = new ArrayList<>();
-    private static volatile String lastScreenHash = "";
-    private static volatile String lastScreenPackage = "";
-    private static volatile boolean lastKeyboardOpen = false;
-    private static volatile Set<String> lastScreenLabels = new HashSet<>();
-    private static volatile String lastRenderedPkg = "";
-    private static volatile List<String> lastRenderedLines = new ArrayList<>();
+    static volatile List<NodeSnapshot> lastSnapshots = new ArrayList<>();
+    static volatile String lastScreenHash = "";
+    static volatile String lastScreenPackage = "";
+    static volatile boolean lastKeyboardOpen = false;
+    static volatile Set<String> lastScreenLabels = new HashSet<>();
+    static volatile String lastRenderedPkg = "";
+    static volatile List<String> lastRenderedLines = new ArrayList<>();
 
-    private WindowManager overlayWm;
-    private View pillView;
-    private TextView pillText;
-    private TextView pillResumeBtn;
-    private static final java.util.concurrent.atomic.AtomicReference<CountDownLatch> humanTakeoverLatch = new java.util.concurrent.atomic.AtomicReference<>(null);
-    private long lastSidebarReviveMs = 0L;
+    WindowManager overlayWm;
+    View pillView;
+    TextView pillText;
+    TextView pillResumeBtn;
+    static final java.util.concurrent.atomic.AtomicReference<CountDownLatch> humanTakeoverLatch = new java.util.concurrent.atomic.AtomicReference<>(null);
+    long lastSidebarReviveMs = 0L;
 
-    private void reviveSidebarIfNeeded() {
+    void reviveSidebarIfNeeded() {
         long now = System.currentTimeMillis();
         if (now - lastSidebarReviveMs < 45000L) return;
         lastSidebarReviveMs = now;
@@ -160,15 +160,15 @@ public class TermonAccessibilityService extends AccessibilityService {
         }
     }
 
-    private boolean tryAcceptMediaProjectionDialog(AccessibilityNodeInfo root) {
+    boolean tryAcceptMediaProjectionDialog(AccessibilityNodeInfo root) {
         return false;
     }
 
-    private static final Pattern SENSITIVE_BANK_SEGMENT_PAT = Pattern.compile(
+    static final Pattern SENSITIVE_BANK_SEGMENT_PAT = Pattern.compile(
         "(?:^|\\.)(bca|bri|bni|bsi|ovo|dana|jago)(?:\\.|$)"
     );
 
-    private static final String[] SENSITIVE_BANK_PREFIXES = {
+    static final String[] SENSITIVE_BANK_PREFIXES = {
         "com.bca",
         "id.co.bri.",
         "ovo.id",
@@ -183,7 +183,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         "com.shopee.id"
     };
 
-    private static final String[] SENSITIVE_PKG_SUBSTRINGS = {
+    static final String[] SENSITIVE_PKG_SUBSTRINGS = {
         "packageinstaller",
         "permissioncontroller",
         "com.topjohnwu.magisk",
@@ -219,26 +219,26 @@ public class TermonAccessibilityService extends AccessibilityService {
         "ocbc"
     };
 
-    private static final Pattern UI_OTP_AFTER_KW = Pattern.compile(
+    static final Pattern UI_OTP_AFTER_KW = Pattern.compile(
         "(?i)\\b(otp|kode|code|pin|verif\\w*|cvv|cvc|token|passcode|sandi|auth|2fa)\\b([\\s\\S]{0,48}?)(?<!\\d)(?:\\d{4,8}|\\d{3}[-\\s]\\d{3})(?!\\d)"
     );
-    private static final Pattern UI_OTP_CONTEXT_HINT = Pattern.compile(
+    static final Pattern UI_OTP_CONTEXT_HINT = Pattern.compile(
         "(?i)\\b(otp|kode|code|pin|verif\\w*|passcode|token|sandi|2fa|auth)\\b"
     );
-    private static final Pattern UI_STANDALONE_OTP = Pattern.compile(
+    static final Pattern UI_STANDALONE_OTP = Pattern.compile(
         "^\\s*(?:\\d{4,8}|\\d{3}[-\\s]\\d{3})\\s*$"
     );
-    private static final Pattern UI_OTP_BEFORE_KW = Pattern.compile(
+    static final Pattern UI_OTP_BEFORE_KW = Pattern.compile(
         "(?i)\\b(?:\\d{4,8}|\\d{3}[\\s-]\\d{3})\\b([^0-9]{0,64})\\b(otp|kode|code|pin|verif\\w*|cvv|cvc|token|sandi)\\b"
     );
-    private static final Pattern UI_CVV_PATTERN = Pattern.compile(
+    static final Pattern UI_CVV_PATTERN = Pattern.compile(
         "(?i)\\b(cvv|cvc)\\b([^0-9\\n]{0,12})\\b\\d{3,4}\\b"
     );
-    private static final Pattern UI_CARD_PATTERN = Pattern.compile(
+    static final Pattern UI_CARD_PATTERN = Pattern.compile(
         "(?<!\\d)(?:(?:\\d{4}[\\s-]){3}\\d{1,7}|\\d{4}[\\s-]\\d{6}[\\s-]\\d{5}|\\d{13,19})(?!\\d)"
     );
 
-    private static String redactSensitiveUiText(String input) {
+    static String redactSensitiveUiText(String input) {
         if (input == null || input.isEmpty()) return "";
         String out = com.ilmi.termon.agent.SentinelPolicy.redactSensitiveUrls(input);
         out = UI_CARD_PATTERN.matcher(out).replaceAll("[REDACTED]");
@@ -262,7 +262,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    private static boolean isScreenSensitive(TermonAccessibilityService svc) {
+    static boolean isScreenSensitive(TermonAccessibilityService svc) {
         String active = getActivePackage();
         if (SELF_PKG.equals(active)
             || isSensitiveSystemPackage(active)
@@ -332,7 +332,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    private static boolean isActionBlocked() {
+    static boolean isActionBlocked() {
         if (com.ilmi.termon.agent.SentinelPolicy.isEmergencyStopActive()) return true;
         return isScreenSensitive(instanceRef.get());
     }
@@ -350,7 +350,7 @@ public class TermonAccessibilityService extends AccessibilityService {
     public void onInterrupt() {
     }
 
-    private void cleanupServiceLifecycle() {
+    void cleanupServiceLifecycle() {
         destroyed = true;
         mainHandler.removeCallbacksAndMessages(null);
         clearScreenshotCache();
@@ -430,7 +430,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         });
     }
 
-    private void showOrUpdatePillInternal(String status) {
+    void showOrUpdatePillInternal(String status) {
         if (destroyed) return;
         String text = (status == null || status.trim().isEmpty()) ? "AI bekerja..." : status.trim();
         if (text.length() > 36) text = text.substring(0, 34) + "..";
@@ -519,7 +519,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         }
     }
 
-    private void removePillInternal() {
+    void removePillInternal() {
         if (pillView != null && overlayWm != null) {
             try { overlayWm.removeView(pillView); } catch (Throwable ignored) {}
         }
@@ -528,7 +528,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         pillResumeBtn = null;
     }
 
-    private static AccessibilityNodeInfo getActiveRootWithRetry(TermonAccessibilityService svc) {
+    static AccessibilityNodeInfo getActiveRootWithRetry(TermonAccessibilityService svc) {
         if (svc == null) return null;
         boolean onMain = Looper.myLooper() == Looper.getMainLooper();
         for (int attempt = 0; attempt < 4; attempt++) {
@@ -613,7 +613,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return svc.performGlobalAction(GLOBAL_ACTION_BACK);
     }
 
-    private static boolean detectKeyboardOpen(TermonAccessibilityService svc) {
+    static boolean detectKeyboardOpen(TermonAccessibilityService svc) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return false;
         boolean found = false;
         try {
@@ -670,7 +670,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    private static AccessibilityNodeInfo findNodeByExactOrShortText(AccessibilityNodeInfo node, String q, int depth) {
+    static AccessibilityNodeInfo findNodeByExactOrShortText(AccessibilityNodeInfo node, String q, int depth) {
         if (node == null || depth > 18) return null;
         if (node.isVisibleToUser() && !node.isEditable()) {
             String t = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
@@ -899,7 +899,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return sb.toString().trim();
     }
 
-    private static String formatNodeToken(int idx, NodeSnapshot s) {
+    static String formatNodeToken(int idx, NodeSnapshot s) {
         String tag = s.editable ? "I" : (s.clickable ? "B" : "T");
         StringBuilder tok = new StringBuilder();
         tok.append(idx).append(":").append(tag);
@@ -1007,7 +1007,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    private static AccessibilityNodeInfo findNodeByTextAny(AccessibilityNodeInfo node, String q, int depth) {
+    static AccessibilityNodeInfo findNodeByTextAny(AccessibilityNodeInfo node, String q, int depth) {
         if (node == null || depth > 20) return null;
         if (node.isPassword()) return null;
         if (node.isVisibleToUser()) {
@@ -1029,14 +1029,14 @@ public class TermonAccessibilityService extends AccessibilityService {
         return null;
     }
 
-    private static String shortResId(String rawId) {
+    static String shortResId(String rawId) {
         if (rawId == null || rawId.isEmpty()) return "";
         int slash = rawId.indexOf(":id/");
         if (slash >= 0) return "id/" + rawId.substring(slash + 4);
         return rawId;
     }
 
-    private static void collectNodes(AccessibilityNodeInfo node, List<NodeSnapshot> out, Set<String> dedup,
+    static void collectNodes(AccessibilityNodeInfo node, List<NodeSnapshot> out, Set<String> dedup,
                                      boolean[] hasScrollable, boolean[] otpContextHint, int screenW, int screenH, int depth) {
         if (node == null || out.size() >= 48 || depth > 20) return;
         if (node.isPassword()) return;
@@ -1123,7 +1123,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return tapAt(target.cx, target.cy, 65L);
     }
 
-    private static AccessibilityNodeInfo findNodeNearCenter(AccessibilityNodeInfo node, int cx, int cy, int depth) {
+    static AccessibilityNodeInfo findNodeNearCenter(AccessibilityNodeInfo node, int cx, int cy, int depth) {
         if (node == null || depth > 18) return null;
         if (node.isVisibleToUser()) {
             Rect r = new Rect();
@@ -1168,7 +1168,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return ok;
     }
 
-    private static AccessibilityNodeInfo findNodeById(AccessibilityNodeInfo node, String q, int depth) {
+    static AccessibilityNodeInfo findNodeById(AccessibilityNodeInfo node, String q, int depth) {
         if (node == null || depth > 20) return null;
         if (node.isVisibleToUser()) {
             String rid = node.getViewIdResourceName();
@@ -1210,7 +1210,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return ok;
     }
 
-    private static boolean clickNodeOrParent(AccessibilityNodeInfo target) {
+    static boolean clickNodeOrParent(AccessibilityNodeInfo target) {
         AccessibilityNodeInfo cur = target;
         for (int up = 0; up < 6 && cur != null; up++) {
             if (cur.isClickable() && cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
@@ -1225,7 +1225,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    private static AccessibilityNodeInfo findNodeByTextSkipEditable(AccessibilityNodeInfo node, String q, int depth) {
+    static AccessibilityNodeInfo findNodeByTextSkipEditable(AccessibilityNodeInfo node, String q, int depth) {
         if (node == null || depth > 20) return null;
         if (node.isVisibleToUser() && !node.isEditable()) {
             String t = node.getText() != null ? node.getText().toString().trim().toLowerCase(Locale.ROOT) : "";
@@ -1339,7 +1339,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static void clearClipboardSafe(final TermonAccessibilityService svc, boolean onMain) {
+    static void clearClipboardSafe(final TermonAccessibilityService svc, boolean onMain) {
         Runnable clearTask = () -> {
             try {
                 ClipboardManager cm = (ClipboardManager) svc.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -1364,7 +1364,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static AccessibilityNodeInfo findEditableNode(AccessibilityNodeInfo node, int depth) {
+    static AccessibilityNodeInfo findEditableNode(AccessibilityNodeInfo node, int depth) {
         if (node == null || depth > 20) return null;
         if (node.isPassword()) return null;
         if (node.isVisibleToUser() && node.isEditable()) return node;
@@ -1434,7 +1434,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return swipeDirection(d);
     }
 
-    private static AccessibilityNodeInfo findLargestScrollable(AccessibilityNodeInfo node, int depth) {
+    static AccessibilityNodeInfo findLargestScrollable(AccessibilityNodeInfo node, int depth) {
         if (node == null || depth > 18) return null;
         AccessibilityNodeInfo best = null;
         long bestArea = 0L;
@@ -1505,7 +1505,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return swipeRaw(svc, w * 0.5f, h * 0.76f, w * 0.5f, h * 0.24f, 380L);
     }
 
-    private static boolean swipeRaw(TermonAccessibilityService svc, float x1, float y1, float x2, float y2, long durationMs) {
+    static boolean swipeRaw(TermonAccessibilityService svc, float x1, float y1, float x2, float y2, long durationMs) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
         x1 = Math.max(0f, x1);
         y1 = Math.max(0f, y1);
@@ -1605,7 +1605,7 @@ public class TermonAccessibilityService extends AccessibilityService {
         return resumed;
     }
 
-    private static final class CachedFrame {
+    static final class CachedFrame {
         final String hash;
         final String b64;
         final long atMs;
@@ -1617,286 +1617,14 @@ public class TermonAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static final java.util.concurrent.ExecutorService screenshotExec = java.util.concurrent.Executors.newSingleThreadExecutor();
-    private static final java.util.concurrent.atomic.AtomicBoolean captureBusy = new java.util.concurrent.atomic.AtomicBoolean(false);
-    private static volatile CachedFrame cachedFrame = null;
+    static final java.util.concurrent.ExecutorService screenshotExec = java.util.concurrent.Executors.newSingleThreadExecutor();
+    static final java.util.concurrent.atomic.AtomicBoolean captureBusy = new java.util.concurrent.atomic.AtomicBoolean(false);
+    static volatile CachedFrame cachedFrame = null;
 
-    public static void clearScreenshotCache() {
-        cachedFrame = null;
-    }
-
-    private static boolean hasVisiblePasswordNode(AccessibilityNodeInfo node, int depth) {
-        if (node == null || depth > 20) return false;
-        if (node.isVisibleToUser() && node.isPassword()) return true;
-        int count = node.getChildCount();
-        for (int i = 0; i < count; i++) {
-            AccessibilityNodeInfo child = node.getChild(i);
-            if (child == null) continue;
-            boolean found = hasVisiblePasswordNode(child, depth + 1);
-            try { child.recycle(); } catch (Throwable ignored) {}
-            if (found) return true;
-        }
-        return false;
-    }
-
-    public static String captureAnnotatedScreenshotBase64() {
-        final TermonAccessibilityService svc = instanceRef.get();
-        if (svc == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null;
-        if (isScreenSensitive(svc)) return null;
-        final String curHash = lastScreenHash != null ? lastScreenHash : "";
-        long nowMs = System.currentTimeMillis();
-        CachedFrame cf = cachedFrame;
-        if (cf != null && !curHash.isEmpty() && curHash.equals(cf.hash) && cf.b64 != null && (nowMs - cf.atMs) < 4000L) {
-            return cf.b64;
-        }
-        if (!captureBusy.compareAndSet(false, true)) {
-            return cf != null ? cf.b64 : null;
-        }
-        final long myCapGen = captureGen.incrementAndGet();
-        final CountDownLatch latch = new CountDownLatch(1);
-        final String[] result = {null};
-        boolean submitted = false;
-        try {
-            svc.takeScreenshot(Display.DEFAULT_DISPLAY, screenshotExec, new TakeScreenshotCallback() {
-                @Override
-                public void onSuccess(ScreenshotResult screenshotResult) {
-                    HardwareBuffer hb = null;
-                    Bitmap hwBmp = null;
-                    Bitmap softBmp = null;
-                    Bitmap scaled = null;
-                    try {
-                        hb = screenshotResult.getHardwareBuffer();
-                        if (hb == null) return;
-                        hwBmp = Bitmap.wrapHardwareBuffer(hb, screenshotResult.getColorSpace());
-                        if (hwBmp != null) {
-                            softBmp = hwBmp.copy(Bitmap.Config.RGB_565, true);
-                            hwBmp.recycle();
-                            hwBmp = null;
-                            int origW = softBmp.getWidth();
-                            int origH = softBmp.getHeight();
-                            int targetW = Math.min(540, origW);
-                            float scale = targetW / (float) Math.max(1, origW);
-                            int targetH = Math.max(1, Math.round(origH * scale));
-                            scaled = (targetW == origW && targetH == origH)
-                                ? softBmp
-                                : Bitmap.createScaledBitmap(softBmp, targetW, targetH, true);
-                            if (scaled != softBmp) {
-                                softBmp.recycle();
-                            }
-                            softBmp = null;
-
-                            Canvas canvas = new Canvas(scaled);
-                            Paint boxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                            boxPaint.setStyle(Paint.Style.STROKE);
-                            boxPaint.setStrokeWidth(2f);
-                            boxPaint.setColor(0xE6EF4444);
-
-                            Paint badgeBg = new Paint(Paint.ANTI_ALIAS_FLAG);
-                            badgeBg.setStyle(Paint.Style.FILL);
-                            badgeBg.setColor(0xE6DC2626);
-
-                            Paint txtPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                            txtPaint.setColor(Color.WHITE);
-                            txtPaint.setTextSize(15f);
-                            txtPaint.setFakeBoldText(true);
-
-                            List<NodeSnapshot> snaps = lastSnapshots;
-                            if (snaps != null) {
-                                for (int i = 0; i < snaps.size() && i < 32; i++) {
-                                    NodeSnapshot s = snaps.get(i);
-                                    if (s.bounds == null) continue;
-                                    float l = s.bounds.left * scale;
-                                    float t = s.bounds.top * scale;
-                                    float r = s.bounds.right * scale;
-                                    float b = s.bounds.bottom * scale;
-                                    canvas.drawRect(l, t, r, b, boxPaint);
-                                    String num = String.valueOf(i + 1);
-                                    float tw = txtPaint.measureText(num) + 8f;
-                                    float bh = 19f;
-                                    RectF badge = new RectF(l, Math.max(0f, t - bh), l + tw, Math.max(bh, t));
-                                    canvas.drawRoundRect(badge, 4f, 4f, badgeBg);
-                                    canvas.drawText(num, badge.left + 4f, badge.bottom - 4f, txtPaint);
-                                }
-                            }
-
-                            ByteArrayOutputStream baos = new ByteArrayOutputStream(32768);
-                            scaled.compress(Bitmap.CompressFormat.JPEG, 62, baos);
-                            result[0] = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
-                            if (result[0] != null && !curHash.isEmpty()) {
-                                cachedFrame = new CachedFrame(curHash, result[0], System.currentTimeMillis());
-                            }
-                        }
-                    } catch (OutOfMemoryError oom) {
-                        System.gc();
-                    } catch (Throwable ignored) {
-                    } finally {
-                        if (scaled != null && !scaled.isRecycled()) { try { scaled.recycle(); } catch (Throwable ignored) {} }
-                        if (softBmp != null && softBmp != scaled && !softBmp.isRecycled()) { try { softBmp.recycle(); } catch (Throwable ignored) {} }
-                        if (hwBmp != null && !hwBmp.isRecycled()) { try { hwBmp.recycle(); } catch (Throwable ignored) {} }
-                        if (hb != null) {
-                            try { hb.close(); } catch (Throwable ignored) {}
-                        }
-                        if (captureGen.get() == myCapGen) captureBusy.set(false);
-                        latch.countDown();
-                    }
-                }
-
-                @Override
-                public void onFailure(int errorCode) {
-                    if (captureGen.get() == myCapGen) captureBusy.set(false);
-                    latch.countDown();
-                }
-            });
-            submitted = true;
-            if (Looper.myLooper() != Looper.getMainLooper()) {
-                if (!latch.await(3000L, TimeUnit.MILLISECONDS)) {
-                    if (captureGen.compareAndSet(myCapGen, myCapGen + 1L)) {
-                        captureBusy.set(false);
-                    }
-                }
-            } else {
-                mainHandler.postDelayed(() -> {
-                    if (captureGen.compareAndSet(myCapGen, myCapGen + 1L)) {
-                        captureBusy.set(false);
-                    }
-                }, 3500L);
-            }
-        } catch (OutOfMemoryError oom) {
-            if (!submitted && captureGen.get() == myCapGen) captureBusy.set(false);
-            System.gc();
-        } catch (Throwable ignored) {
-            if (!submitted && captureGen.get() == myCapGen) captureBusy.set(false);
-        }
-        return result[0];
-    }
-
-    private static boolean dispatchSync(TermonAccessibilityService svc, GestureDescription gd) {
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            if (!gestureBusy.compareAndSet(false, true)) return false;
-            final long myGestGen = gestureGen.incrementAndGet();
-            try {
-                boolean sent = svc.dispatchGesture(gd, new GestureResultCallback() {
-                    @Override public void onCompleted(GestureDescription gestureDescription) {
-                        if (gestureGen.get() == myGestGen) gestureBusy.set(false);
-                    }
-                    @Override public void onCancelled(GestureDescription gestureDescription) {
-                        if (gestureGen.get() == myGestGen) gestureBusy.set(false);
-                    }
-                }, null);
-                if (!sent) {
-                    if (gestureGen.get() == myGestGen) gestureBusy.set(false);
-                } else {
-                    mainHandler.postDelayed(() -> {
-                        if (gestureGen.compareAndSet(myGestGen, myGestGen + 1L)) {
-                            gestureBusy.set(false);
-                        }
-                    }, 3000L);
-                }
-                return sent;
-            } catch (Throwable t) {
-                if (gestureGen.get() == myGestGen) gestureBusy.set(false);
-                return false;
-            }
-        }
-        if (!gestureBusy.compareAndSet(false, true)) {
-            try { Thread.sleep(120L); } catch (InterruptedException ignored) {}
-            if (!gestureBusy.compareAndSet(false, true)) return false;
-        }
-        final long myGestGen = gestureGen.incrementAndGet();
-        boolean sent = false;
-        CountDownLatch latch = new CountDownLatch(1);
-        final boolean[] ok = {false};
-        try {
-            sent = svc.dispatchGesture(gd, new GestureResultCallback() {
-                @Override public void onCompleted(GestureDescription gestureDescription) {
-                    ok[0] = true;
-                    if (gestureGen.get() == myGestGen) gestureBusy.set(false);
-                    latch.countDown();
-                }
-                @Override public void onCancelled(GestureDescription gestureDescription) {
-                    ok[0] = false;
-                    if (gestureGen.get() == myGestGen) gestureBusy.set(false);
-                    latch.countDown();
-                }
-            }, null);
-            if (!sent) {
-                if (gestureGen.get() == myGestGen) gestureBusy.set(false);
-                return false;
-            }
-        } catch (Throwable t) {
-            if (!sent && gestureGen.get() == myGestGen) gestureBusy.set(false);
-            return false;
-        }
-        boolean completed = false;
-        try { completed = latch.await(2500L, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
-        if (!completed && gestureGen.compareAndSet(myGestGen, myGestGen + 1L)) {
-            gestureBusy.set(false);
-        }
-        return ok[0];
-    }
-
-    public static String readPageWithScroll(int maxScrolls) {
-        TermonAccessibilityService svc = instanceRef.get();
-        if (svc == null || isOnSelfApp()) return "Layanan Aksesibilitas belum aktif atau masih berada di aplikasi Termon.";
-        if (isSensitiveSystemPackage(getActivePackage())) {
-            return "Layar sistem sensitif diproteksi.";
-        }
-        int steps = Math.max(1, Math.min(5, maxScrolls));
-        java.util.LinkedHashSet<String> lines = new java.util.LinkedHashSet<>();
-        String pkg = "";
-        for (int s = 0; s < steps; s++) {
-            AccessibilityNodeInfo root = getActiveRootWithRetry(svc);
-            if (root != null) {
-                String rootPkg = root.getPackageName() != null ? root.getPackageName().toString() : "";
-                if (isSensitiveSystemPackage(rootPkg)) {
-                    try { root.recycle(); } catch (Throwable ignored) {}
-                    return "Layar sistem sensitif diproteksi.";
-                }
-                if (pkg.isEmpty() && !rootPkg.isEmpty()) pkg = rootPkg;
-                collectVisibleTextNodes(root, lines, 0);
-                try { root.recycle(); } catch (Throwable ignored) {}
-            }
-            if (s < steps - 1) {
-                boolean scrolled = scrollNative("up");
-                if (!scrolled) swipeDirection("up");
-                try { Thread.sleep(620L); } catch (InterruptedException ignored) {}
-            }
-        }
-        if (lines.isEmpty()) return "Tidak ada teks terbaca di layar.";
-        StringBuilder sb = new StringBuilder();
-        sb.append("[Halaman ").append(pkg.isEmpty() ? "layar" : pkg).append(" · ").append(steps).append(" scroll]\n");
-        int count = 0;
-        for (String line : lines) {
-            if (sb.length() + line.length() > 5200) {
-                sb.append("\n...[teks dipotong]");
-                break;
-            }
-            sb.append("- ").append(line).append('\n');
-            count++;
-            if (count >= 90) break;
-        }
-        return sb.toString().trim();
-    }
-
-    private static void collectVisibleTextNodes(AccessibilityNodeInfo node, java.util.LinkedHashSet<String> out, int depth) {
-        if (node == null || depth > 18 || out.size() >= 120) return;
-        if (node.isPassword()) return;
-        if (node.isVisibleToUser()) {
-            CharSequence t = node.getText();
-            CharSequence d = node.getContentDescription();
-            String s = (t != null && t.length() > 0) ? t.toString().trim() : (d != null ? d.toString().trim() : "");
-            if (s.length() >= 3 && s.length() <= 360) {
-                String norm = redactSensitiveUiText(s.replaceAll("\\s+", " "));
-                if (!norm.matches("^[0-9:.,%\\s]+$")) out.add(norm);
-            }
-        }
-        int childCount = node.getChildCount();
-        for (int i = 0; i < childCount; i++) {
-            AccessibilityNodeInfo ch = node.getChild(i);
-            if (ch != null) {
-                collectVisibleTextNodes(ch, out, depth + 1);
-                try { ch.recycle(); } catch (Throwable ignored) {}
-            }
-        }
-    }
+    public static void clearScreenshotCache() { AccessibilityVisionAndScroll.clearScreenshotCache(); }
+    static boolean hasVisiblePasswordNode(AccessibilityNodeInfo node, int depth) { return AccessibilityVisionAndScroll.hasVisiblePasswordNode(node, depth); }
+    public static String captureAnnotatedScreenshotBase64() { return AccessibilityVisionAndScroll.captureAnnotatedScreenshotBase64(); }
+    static boolean dispatchSync(TermonAccessibilityService svc, GestureDescription gd) { return AccessibilityVisionAndScroll.dispatchSync(svc, gd); }
+    public static String readPageWithScroll(int maxScrolls) { return AccessibilityVisionAndScroll.readPageWithScroll(maxScrolls); }
+    static void collectVisibleTextNodes(AccessibilityNodeInfo node, java.util.LinkedHashSet<String> out, int depth) { AccessibilityVisionAndScroll.collectVisibleTextNodes(node, out, depth); }
 }

@@ -1,6 +1,7 @@
 SKILL: code-review
-TRIGGERS: review, audit, cek kode, periksa kode, refactor, pr, quality
-RULES:
-1. Always read the actual file first using [[RUN]] read <path> or [[RUN]] review <path>.
-2. Check 5 axes: Correctness (edge cases, null, off-by-one), Security (injection, secrets, path escape), Performance (O(n^2), leaks, blocking UI thread), Readability, Error Handling.
-3. Report concrete line numbers, severity (HIGH/MEDIUM/LOW), and exact minimal fix.
+TRIGGERS: review, audit, cek kode, periksa kode, refactor, pr, quality, blast radius, keamanan, correctness
+# Code Review (Deep Security & Correctness)
+1. Baca kode sumber penuh di area diff dan seluruh pemanggil lintas file/package sebelum menyimpulkan bug.
+2. Periksa 4 sumbu keras: compile/visibility/signature lintas package, bug logika/NPE/race/edge case, keamanan (traversal, injeksi, secret, fail-open), dan regresi kontrak lama.
+3. Pisahkan temuan: **KRITIS** (gagal compile/crash/celah nyata), **SEDANG** (salah logika/fungsional), **RINGAN** (rapih/efisiensi). Jangan laporkan false positive sebelum verifikasi baris definisinya.
+4. Sertakan bukti `file:baris` + kutipan baris asli, dan tutup dengan daftar singkat bagian yang sudah benar beserta cara menguji perbaikannya.

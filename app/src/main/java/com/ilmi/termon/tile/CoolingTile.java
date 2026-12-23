@@ -84,18 +84,7 @@ public class CoolingTile extends TileService {
                     }
                 } catch (Throwable ignored) {}
             }
-            final String msg;
-            if (enable) {
-                msg = privileged
-                    ? Lang.t(app, "Cooling Mode: Active", "Cooling Mode: Aktif (Hemat)")
-                    : Lang.t(app, "Cooling Mode: Local profile only (Non-Root)", "Cooling Mode: Hemat (Non-Root, profil lokal saja)");
-            } else {
-                msg = Lang.t(app, "Cooling Mode: Balanced", "Cooling Mode: Balanced");
-            }
-            main.post(() -> {
-                refreshTile(enable);
-                Toast.makeText(app, msg, Toast.LENGTH_SHORT).show();
-            });
+            main.post(() -> refreshTile(enable));
             ProfileState.syncAllSurfacesExcept(app, CoolingTile.class);
         }).start();
     }

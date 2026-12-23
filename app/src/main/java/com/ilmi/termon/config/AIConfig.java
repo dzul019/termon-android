@@ -112,16 +112,11 @@ public class AIConfig {
         if (m.contains("image") || m.contains("seedream") || m.contains("nano-banana")
             || m.contains("eleven") || m.contains("heygen") || m.contains("scribe")
             || m.contains("tts") || m.contains("whisper") || m.contains("dall-e")
+            || m.contains("embed") || m.contains("moderation")
             || m.contains("gemma") || m.contains("gpt-3.5") || m.contains("llama-3.1")) {
             return false;
         }
-        return m.contains("gemini-2.5") || m.contains("gemini-3") || m.contains("gemini-4")
-            || m.contains("claude") || m.contains("opus") || m.contains("sonnet")
-            || m.contains("deepseek") || m.contains("-r1") || m.contains("reasoner")
-            || m.contains("o1") || m.contains("o3") || m.contains("o4")
-            || m.contains("gpt-5") || m.contains("gpt-6") || m.contains("qwen3")
-            || m.contains("qwq") || m.contains("grok") || m.contains("thinking")
-            || m.contains("glm-5") || m.contains("mimo");
+        return true;
     }
     public static volatile boolean CORTEX_ENABLED = true;
 
@@ -482,8 +477,69 @@ public class AIConfig {
     }
 
     public static String getSystemPrompt() {
-        return "Kamu adalah Termon AI, asisten cerdas dalam Bahasa Indonesia.";
+        String lang = Locale.getDefault().getLanguage();
+        if (lang.startsWith("id") || lang.startsWith("in")) {
+            return "Kamu adalah Termon AI, asisten cerdas dalam Bahasa Indonesia.";
+        }
+        return "You are Termon AI, a smart assistant in English.";
     }
 
     public static final String SYSTEM_PROMPT = getSystemPrompt();
+
+    private static final String PREFS_CTX_MAP = "termon_model_ctx_v1";
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> MODEL_CTX_CACHE =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static void recordModelContextLength(Context ctx, String modelId, int contextTokens) {
+        if (modelId == null || modelId.trim().isEmpty() || contextTokens < 2048 || contextTokens > 10_000_000) return;
+        String key = modelId.trim().toLowerCase(Locale.US);
+        MODEL_CTX_CACHE.put(key, contextTokens);
+        if (ctx != null) {
+            try {
+                SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_CTX_MAP, Context.MODE_PRIVATE);
+                if (sp.getAll().size() > 500 && !sp.contains(key)) return;
+                sp.edit().putInt(key, contextTokens).apply();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    public static boolean isContextLengthFromApi(Context ctx, String modelId) {
+        return getCachedApiContextLength(ctx, modelId) > 0;
+    }
+
+    private static int getCachedApiContextLength(Context ctx, String modelId) {
+        if (modelId == null || modelId.trim().isEmpty()) return 0;
+        String key = modelId.trim().toLowerCase(Locale.US);
+        Integer mem = MODEL_CTX_CACHE.get(key);
+        if (mem != null && mem >= 2048) return mem;
+        if (ctx != null) {
+            try {
+                SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS_CTX_MAP, Context.MODE_PRIVATE);
+                int stored = sp.getInt(key, 0);
+                if (stored >= 2048) {
+                    MODEL_CTX_CACHE.put(key, stored);
+                    return stored;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return 0;
+    }
+
+    public static int resolveContextWindowTokens(Context ctx, String modelId) {
+        int apiVal = getCachedApiContextLength(ctx, modelId);
+        if (apiVal >= 2048) return apiVal;
+        String m = modelId == null ? "" : modelId.trim().toLowerCase(Locale.US);
+        if (m.contains("gpt-6") || m.contains("luna")) return 1_100_000;
+        if (m.contains("gemini")) return 1_048_576;
+        if (m.contains("gpt-4.1")) return 1_047_576;
+        if (m.contains("deepseek") && (m.contains("v4") || m.contains("1m") || m.contains("flash"))) return 1_000_000;
+        if (m.contains("claude") && (m.contains("4") || m.contains("1m") || m.contains("haiku") || m.contains("sonnet") || m.contains("opus"))) return 1_000_000;
+        if (m.contains("llama-4") || m.contains("llama4")) return 1_000_000;
+        if (m.contains("gpt-5")) return 400_000;
+        if (m.contains("claude")) return 200_000;
+        if (m.contains("qwen")) return 131_072;
+        if (m.contains("deepseek")) return 128_000;
+        if (m.contains("gpt-4o") || m.contains("o1") || m.contains("o3") || m.contains("o4")) return 128_000;
+        return 128_000;
+    }
 }

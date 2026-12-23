@@ -82,12 +82,7 @@ public class BypassTile extends TileService {
                     });
                 } else {
                     ProfileState.setBypassEnabled(app, next);
-                    main.post(() -> {
-                        refreshTile(next);
-                        Toast.makeText(app, next
-                            ? Lang.t(app, "Bypass Charging: Active", "Bypass Charging: Aktif")
-                            : Lang.t(app, "Bypass Charging: Off", "Bypass Charging: Nonaktif"), Toast.LENGTH_SHORT).show();
-                    });
+                    main.post(() -> refreshTile(next));
                 }
                 ProfileState.syncAllSurfacesExcept(app, BypassTile.class);
             } finally {

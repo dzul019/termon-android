@@ -44,7 +44,7 @@ public class ProfileState {
     }
 
     public static String getModeLabel(int mode) {
-        if (mode == MODE_COOL) return Lang.t("Eco", "Hemat");
+        if (mode == MODE_COOL) return Lang.t("Cooling", "Cooling");
         if (mode == MODE_TURBO) return Lang.t("Turbo", "Turbo");
         return Lang.t("Balanced", "Seimbang");
     }
