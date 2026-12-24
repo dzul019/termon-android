@@ -952,7 +952,12 @@ public class AISandboxTerminal {
                     } else {
                         File parent = outFile.getParentFile();
                         if (parent != null && !parent.exists()) parent.mkdirs();
-                        try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        if (outFile.isFile()) {
+                            totalBytes -= outFile.length();
+                            entryCount--;
+                        }
+                        File partFile = new File(parent, ".unzip_" + System.nanoTime() + ".part");
+                        try (FileOutputStream fos = new FileOutputStream(partFile)) {
                             int n;
                             while ((n = zis.read(buf)) != -1) {
                                 totalBytes += n;
@@ -963,8 +968,9 @@ public class AISandboxTerminal {
                                 fos.write(buf, 0, n);
                             }
                         }
-                        if (hitByteCap) {
-                            try { outFile.delete(); } catch (Throwable ignored) {}
+                        if (hitByteCap || !partFile.renameTo(outFile)) {
+                            try { partFile.delete(); } catch (Throwable ignored) {}
+                            if (!hitByteCap) throw new IOException("Gagal menulis " + entryName);
                             zis.closeEntry();
                             break;
                         }
@@ -1544,7 +1550,11 @@ public class AISandboxTerminal {
     String createZipArchive(String args) {
         String[] parts = args.split("\\s+");
         if (parts.length < 2) return "Format: zip <output.zip> <file1> [file2 ...]";
-        String outName = unquote(parts[0]);
+        return createZipArchive(parts[0], java.util.Arrays.asList(parts).subList(1, parts.length));
+    }
+
+    String createZipArchive(String rawOutName, List<String> sources) {
+        String outName = unquote(rawOutName);
         if (!outName.endsWith(".zip")) outName += ".zip";
         try {
             File outFile = outName.contains("/") ? resolveSafePath(outName) : new File(getSandboxDir(), sanitizeFilename(outName));
@@ -1556,9 +1566,9 @@ public class AISandboxTerminal {
             Set<String> seenEntries = new HashSet<>();
             Set<String> visitedCanon = new HashSet<>();
             try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(tmpZip))) {
-                for (int i = 1; i < parts.length; i++) {
+                for (String source : sources) {
                     try {
-                        String rawArg = unquote(parts[i]);
+                        String rawArg = unquote(source);
                         File src = ".".equals(rawArg) || "./".equals(rawArg) ? getSandboxDir() : resolveSafePath(rawArg);
                         if (src.exists()) {
                             String baseEntry = (".".equals(rawArg) || "./".equals(rawArg) || src.getCanonicalPath().equals(sandboxCanon))
@@ -1583,7 +1593,7 @@ public class AISandboxTerminal {
                 tmpZip.delete();
             }
             recordSessionChange("ZIP", outFile.getName() + " (" + added + " file)");
-            return "Berhasil membuat arsip " + outFile.getName() + " (" + added + " file, " + outFile.length() + " bytes). File otomatis tampil sebagai kartu Simpan/Bagikan di chat.";
+            return "Berhasil membuat arsip " + outFile.getName() + " (" + added + " file, " + outFile.length() + " bytes). Kartu Simpan/Bagikan tampil di chat jika user meminta atau menyetujui pengiriman file.";
         } catch (Exception e) {
             return "Gagal membuat zip: " + e.getMessage();
         }
@@ -1936,25 +1946,18 @@ public class AISandboxTerminal {
         long bytes = 0L;
         long files = 0L;
         if (rootDir != null && rootDir.isDirectory()) {
-            File[] children = rootDir.listFiles();
-            if (children != null) {
-                for (File child : children) {
-                    if (child.isDirectory() && child.getName().endsWith("_extracted")) {
-                        java.util.ArrayDeque<File> stack = new java.util.ArrayDeque<>();
-                        stack.push(child);
-                        while (!stack.isEmpty()) {
-                            File cur = stack.pop();
-                            File[] list = cur.listFiles();
-                            if (list == null) continue;
-                            for (File f : list) {
-                                if (f.isDirectory()) {
-                                    stack.push(f);
-                                } else {
-                                    files++;
-                                    bytes += Math.max(0L, f.length());
-                                }
-                            }
-                        }
+            java.util.ArrayDeque<File> stack = new java.util.ArrayDeque<>();
+            stack.push(rootDir);
+            while (!stack.isEmpty()) {
+                File[] list = stack.pop().listFiles();
+                if (list == null) continue;
+                for (File f : list) {
+                    if (java.nio.file.Files.isSymbolicLink(f.toPath())) continue;
+                    if (f.isDirectory()) {
+                        stack.push(f);
+                    } else {
+                        files++;
+                        bytes += Math.max(0L, f.length());
                     }
                 }
             }

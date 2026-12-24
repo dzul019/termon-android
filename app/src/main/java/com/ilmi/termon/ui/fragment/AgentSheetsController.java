@@ -1350,7 +1350,12 @@ final class AgentSheetsController {
             com.ilmi.termon.agent.TaskPipelineTracker.RunSnapshot snap = com.ilmi.termon.agent.TaskPipelineTracker.getInstance().snapshot();
             java.util.List<com.ilmi.termon.agent.SandboxDiffEngine.FileDiffSummary> diffs = com.ilmi.termon.agent.SandboxDiffEngine.listSummaries();
 
-            if (!snap.hasRun) {
+            final boolean chatOnly = !AgentBrain.TASK_MODE && !snap.hasRun;
+            if (chatOnly) {
+                metricsLine.setText(diffs.isEmpty()
+                    ? Lang.t(ctx, "No file changes yet.", "Belum ada perubahan file.")
+                    : Lang.t(ctx, "File changes in this session.", "Perubahan file di sesi ini."));
+            } else if (!snap.hasRun) {
                 metricsLine.setText(Lang.t(ctx, "4-stage measured cycle (Study -> Build -> Check -> Ready) ready to run.", "Siklus 4 tahap terukur (Study -> Build -> Check -> Ready) siap dijalankan."));
             } else {
                 String durStr = String.format(java.util.Locale.US, "%.1fs", snap.totalElapsedMs / 1000.0);
@@ -1375,7 +1380,7 @@ final class AgentSheetsController {
             }
 
             StringBuilder sigSb = new StringBuilder();
-            sigSb.append(snap.hasRun).append('|').append(snap.active).append('|').append(snap.deepMode)
+            sigSb.append(chatOnly).append('|').append(snap.hasRun).append('|').append(snap.active).append('|').append(snap.deepMode)
                  .append('|').append(snap.filesStudied).append('|').append(snap.filesBuilt)
                  .append('|').append(snap.checksPassed).append('|').append(snap.checksFailed)
                  .append('|').append(snap.deepToolsUsed);
@@ -1390,6 +1395,7 @@ final class AgentSheetsController {
             lastSig[0] = sig;
 
             boolean deepOn = snap.hasRun ? snap.deepMode : AgentBrain.DEEP_MODE;
+            modeBadge.setVisibility(chatOnly ? View.GONE : View.VISIBLE);
             modeBadge.setText(deepOn ? "DEEP" : Lang.t(ctx, "STANDARD", "STANDAR"));
             android.graphics.drawable.GradientDrawable mbg = new android.graphics.drawable.GradientDrawable();
             mbg.setCornerRadius(8f * d);
@@ -1402,6 +1408,7 @@ final class AgentSheetsController {
             list.removeAllViews();
 
             for (com.ilmi.termon.agent.TaskPipelineTracker.StageSnapshot st : snap.stages) {
+                if (chatOnly) break;
                 LinearLayout card = new LinearLayout(ctx);
                 card.setOrientation(LinearLayout.VERTICAL);
                 android.graphics.drawable.GradientDrawable cbg = new android.graphics.drawable.GradientDrawable();

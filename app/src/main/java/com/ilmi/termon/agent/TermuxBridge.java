@@ -280,7 +280,7 @@ public final class TermuxBridge {
         if (appCtx == null || pidFile == null || pidFile.isEmpty()) return;
         try {
             String killCmd = "if [ -f " + shellQuote(pidFile) + " ]; then p=$(cat " + shellQuote(pidFile) + " 2>/dev/null); "
-                + "if [ -n \"$p\" ]; then kill -TERM -$p $p 2>/dev/null || true; sleep 0.3; kill -KILL -$p $p 2>/dev/null || true; fi; "
+                + "case \"$p\" in ''|*[!0-9]*|0*|1) ;; *) kill -TERM -- \"-$p\" \"$p\" 2>/dev/null || true; sleep 0.3; kill -KILL -- \"-$p\" \"$p\" 2>/dev/null || true ;; esac; "
                 + "rm -f " + shellQuote(pidFile) + "; fi";
             Intent killIntent = new Intent();
             killIntent.setClassName(TERMUX_PKG, SERVICE_CLASS);
