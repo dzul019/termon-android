@@ -169,10 +169,10 @@ public class BottomSheetHelper {
             imeBottom[0] = ime.bottom;
             if (ime.bottom > 0 && behRef[0] != null
                 && behRef[0].getState() != com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED) {
-                behRef[0].setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+                root.post(() -> { if (behRef[0] != null) behRef[0].setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED); });
             }
             applyInsetsAndCorners.run();
-            return insets;
+            return androidx.core.view.WindowInsetsCompat.CONSUMED;
         });
 
         android.view.Window w = dialog.getWindow();
@@ -180,7 +180,7 @@ public class BottomSheetHelper {
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false);
             w.setStatusBarColor(Color.TRANSPARENT);
             w.setNavigationBarColor(cardColor);
-            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
             boolean isLightCard = androidx.core.graphics.ColorUtils.calculateLuminance(cardColor) > 0.5;
             androidx.core.view.WindowInsetsControllerCompat ic =
                 androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView());

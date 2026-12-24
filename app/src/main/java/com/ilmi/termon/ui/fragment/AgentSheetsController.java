@@ -1200,6 +1200,56 @@ final class AgentSheetsController {
         sheet.show();
     }
 
+    private android.text.style.LineBackgroundSpan makeDiffLineBg(final int color) {
+        return new android.text.style.LineBackgroundSpan() {
+            @Override
+            public void drawBackground(
+                android.graphics.Canvas c,
+                android.graphics.Paint p,
+                int left,
+                int right,
+                int top,
+                int baseline,
+                int bottom,
+                CharSequence text,
+                int start,
+                int end,
+                int lnum
+            ) {
+                int oldColor = p.getColor();
+                p.setColor(color);
+                c.drawRect(left, top, right, bottom, p);
+                p.setColor(oldColor);
+            }
+        };
+    }
+
+    private CharSequence buildColoredDiff(Context ctx, String relPath) {
+        String raw = com.ilmi.termon.agent.SandboxDiffEngine.loadUnifiedDiff(relPath);
+        android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder();
+        String[] lines = raw.split("\\r?\\n");
+        int shown = 0;
+        for (String ln : lines) {
+            if (ln.startsWith("--- ") || ln.startsWith("+++ ")) continue;
+            if (shown > 0) ssb.append("\n");
+            int stIdx = ssb.length();
+            ssb.append(ln);
+            int enIdx = ssb.length();
+            shown++;
+            if (ln.startsWith("+")) {
+                ssb.setSpan(new android.text.style.ForegroundColorSpan(0xFF10B981), stIdx, enIdx, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                ssb.setSpan(makeDiffLineBg(0x1F10B981), stIdx, enIdx, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (ln.startsWith("-")) {
+                ssb.setSpan(new android.text.style.ForegroundColorSpan(0xFFF43F5E), stIdx, enIdx, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                ssb.setSpan(makeDiffLineBg(0x1FF43F5E), stIdx, enIdx, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (ln.startsWith("@@")) {
+                ssb.setSpan(new android.text.style.ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.accent)), stIdx, enIdx, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                ssb.setSpan(makeDiffLineBg(0x1A6366F1), stIdx, enIdx, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        return ssb;
+    }
+
     void showTaskProgressSheet() {
         Context ctx = frag.getContext();
         if (ctx == null) return;
@@ -1207,7 +1257,6 @@ final class AgentSheetsController {
         float d = frag.getResources().getDisplayMetrics().density;
         com.ilmi.termon.agent.TaskPipelineTracker.getInstance().restoreFromDiskIfNeeded(ctx);
         com.ilmi.termon.agent.SandboxDiffEngine.restoreFromDiskIfNeeded(ctx);
-        com.ilmi.termon.agent.TaskPipelineTracker.RunSnapshot snap = com.ilmi.termon.agent.TaskPipelineTracker.getInstance().snapshot();
 
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -1227,7 +1276,7 @@ final class AgentSheetsController {
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams hdrLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        hdrLp.bottomMargin = Math.round(10 * d);
+        hdrLp.bottomMargin = Math.round(8 * d);
         header.setLayoutParams(hdrLp);
 
         TextView title = new TextView(ctx);
@@ -1238,19 +1287,29 @@ final class AgentSheetsController {
         title.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         header.addView(title);
 
-        TextView modeBadge = new TextView(ctx);
-        boolean deepOn = snap.hasRun ? snap.deepMode : AgentBrain.DEEP_MODE;
-        modeBadge.setText(deepOn ? "DEEP" : Lang.t(ctx, "STANDARD", "STANDAR"));
+        final TextView liveBadge = new TextView(ctx);
+        liveBadge.setText("LIVE");
+        liveBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        liveBadge.setTypeface(null, Typeface.BOLD);
+        liveBadge.setLetterSpacing(0.08f);
+        liveBadge.setTextColor(0xFF10B981);
+        liveBadge.setPadding(Math.round(7 * d), Math.round(3 * d), Math.round(7 * d), Math.round(3 * d));
+        android.graphics.drawable.GradientDrawable lbg = new android.graphics.drawable.GradientDrawable();
+        lbg.setCornerRadius(8f * d);
+        lbg.setColor(0x1810B981);
+        liveBadge.setBackground(lbg);
+        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lbLp.rightMargin = Math.round(6 * d);
+        liveBadge.setLayoutParams(lbLp);
+        liveBadge.setVisibility(View.GONE);
+        header.addView(liveBadge);
+
+        final TextView modeBadge = new TextView(ctx);
         modeBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
         modeBadge.setTypeface(null, Typeface.BOLD);
         modeBadge.setLetterSpacing(0.08f);
         modeBadge.setPadding(Math.round(9 * d), Math.round(4 * d), Math.round(9 * d), Math.round(4 * d));
-        android.graphics.drawable.GradientDrawable mbg = new android.graphics.drawable.GradientDrawable();
-        mbg.setCornerRadius(8f * d);
-        mbg.setColor(deepOn ? ContextCompat.getColor(ctx, R.color.accent) : ContextCompat.getColor(ctx, R.color.card2));
-        mbg.setStroke(Math.round(1 * d), ContextCompat.getColor(ctx, R.color.stroke));
-        modeBadge.setBackground(mbg);
-        modeBadge.setTextColor(ContextCompat.getColor(ctx, deepOn ? R.color.on_accent : R.color.text_secondary));
         header.addView(modeBadge);
 
         TextView closeBtn = new TextView(ctx);
@@ -1262,19 +1321,10 @@ final class AgentSheetsController {
         header.addView(closeBtn);
         root.addView(header);
 
-        TextView metricsLine = new TextView(ctx);
+        final TextView metricsLine = new TextView(ctx);
         metricsLine.setFontFeatureSettings("tnum");
         metricsLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         metricsLine.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
-        if (!snap.hasRun) {
-            metricsLine.setText(Lang.t(ctx, "4-stage measured cycle (Study -> Build -> Check -> Ready) ready to run.", "Siklus 4 tahap terukur (Study -> Build -> Check -> Ready) siap dijalankan."));
-        } else {
-            String durStr = String.format(java.util.Locale.US, "%.1fs", snap.totalElapsedMs / 1000.0);
-            metricsLine.setText(String.format(java.util.Locale.US,
-                "Study %d · Build %d · Check %d/%d · Deep %d · %s",
-                snap.filesStudied, snap.filesBuilt, snap.checksPassed,
-                snap.checksPassed + snap.checksFailed, snap.deepToolsUsed, durStr));
-        }
         LinearLayout.LayoutParams mlLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         mlLp.bottomMargin = Math.round(12 * d);
@@ -1285,435 +1335,520 @@ final class AgentSheetsController {
         sv.setNestedScrollingEnabled(true);
         sv.setLayoutParams(new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-        LinearLayout list = new LinearLayout(ctx);
+        final LinearLayout list = new LinearLayout(ctx);
         list.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(list);
+        root.addView(sv);
 
-        for (com.ilmi.termon.agent.TaskPipelineTracker.StageSnapshot st : snap.stages) {
-            LinearLayout card = new LinearLayout(ctx);
-            card.setOrientation(LinearLayout.VERTICAL);
-            android.graphics.drawable.GradientDrawable cbg = new android.graphics.drawable.GradientDrawable();
-            cbg.setCornerRadius(12f * d);
-            boolean running = st.status == com.ilmi.termon.agent.TaskPipelineTracker.STATUS_RUNNING;
-            boolean done = st.status == com.ilmi.termon.agent.TaskPipelineTracker.STATUS_DONE;
-            boolean failed = st.status == com.ilmi.termon.agent.TaskPipelineTracker.STATUS_FAILED;
-            cbg.setColor(ContextCompat.getColor(ctx, running ? R.color.card2 : R.color.card));
-            int strokeCol = failed ? 0xCCF43F5E : (running ? 0xCC10B981 : ContextCompat.getColor(ctx, R.color.stroke));
-            cbg.setStroke(Math.round(1 * d), strokeCol);
-            card.setBackground(cbg);
-            card.setPadding(Math.round(12 * d), Math.round(10 * d), Math.round(12 * d), Math.round(10 * d));
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            clp.bottomMargin = Math.round(8 * d);
-            card.setLayoutParams(clp);
+        final java.util.Set<String> expandedPaths = new java.util.HashSet<>();
+        final String[] lastSig = new String[] { "" };
+        final Handler liveHandler = new Handler(Looper.getMainLooper());
+        final boolean[] pulseUp = new boolean[] { true };
+        final TextView[] stageDurViews = new TextView[4];
 
-            LinearLayout topRow = new LinearLayout(ctx);
-            topRow.setOrientation(LinearLayout.HORIZONTAL);
-            topRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        final Runnable render = () -> {
+            com.ilmi.termon.agent.TaskPipelineTracker.RunSnapshot snap = com.ilmi.termon.agent.TaskPipelineTracker.getInstance().snapshot();
+            java.util.List<com.ilmi.termon.agent.SandboxDiffEngine.FileDiffSummary> diffs = com.ilmi.termon.agent.SandboxDiffEngine.listSummaries();
 
-            TextView codeTv = new TextView(ctx);
-            codeTv.setText((st.index + 1) + ". " + st.code);
-            codeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
-            codeTv.setTypeface(null, Typeface.BOLD);
-            codeTv.setLetterSpacing(0.08f);
-            codeTv.setFontFeatureSettings("tnum");
-            codeTv.setTextColor(ContextCompat.getColor(ctx, (running || done) ? R.color.text : R.color.text_secondary));
-            codeTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-            topRow.addView(codeTv);
+            if (!snap.hasRun) {
+                metricsLine.setText(Lang.t(ctx, "4-stage measured cycle (Study -> Build -> Check -> Ready) ready to run.", "Siklus 4 tahap terukur (Study -> Build -> Check -> Ready) siap dijalankan."));
+            } else {
+                String durStr = String.format(java.util.Locale.US, "%.1fs", snap.totalElapsedMs / 1000.0);
+                metricsLine.setText(String.format(java.util.Locale.US,
+                    "Study %d · Build %d · Check %d/%d · Deep %d · %s",
+                    snap.filesStudied, snap.filesBuilt, snap.checksPassed,
+                    snap.checksPassed + snap.checksFailed, snap.deepToolsUsed, durStr));
+            }
+            for (com.ilmi.termon.agent.TaskPipelineTracker.StageSnapshot st : snap.stages) {
+                if (st.index >= 0 && st.index < 4 && stageDurViews[st.index] != null && st.elapsedMs > 0L) {
+                    stageDurViews[st.index].setText(String.format(java.util.Locale.US, "%.1fs", st.elapsedMs / 1000.0));
+                }
+            }
 
-            if (st.elapsedMs > 0L) {
+            if (snap.active) {
+                liveBadge.setVisibility(View.VISIBLE);
+                liveBadge.animate().alpha(pulseUp[0] ? 0.35f : 1f).setDuration(550L).start();
+                pulseUp[0] = !pulseUp[0];
+            } else {
+                liveBadge.animate().cancel();
+                liveBadge.setVisibility(View.GONE);
+            }
+
+            StringBuilder sigSb = new StringBuilder();
+            sigSb.append(snap.hasRun).append('|').append(snap.active).append('|').append(snap.deepMode)
+                 .append('|').append(snap.filesStudied).append('|').append(snap.filesBuilt)
+                 .append('|').append(snap.checksPassed).append('|').append(snap.checksFailed)
+                 .append('|').append(snap.deepToolsUsed);
+            for (com.ilmi.termon.agent.TaskPipelineTracker.StageSnapshot st : snap.stages) {
+                sigSb.append(';').append(st.status).append(':').append(st.evidences.size()); for (String evSig : st.evidences) sigSb.append(',').append(evSig); for (String evSig : st.evidences) sigSb.append(',').append(evSig);
+            }
+            for (com.ilmi.termon.agent.SandboxDiffEngine.FileDiffSummary df : diffs) {
+                sigSb.append('#').append(df.relPath).append(':').append(df.addedLines).append(':').append(df.removedLines).append(':').append(df.updatedAtMs);
+            }
+            String sig = sigSb.toString();
+            if (sig.equals(lastSig[0])) return;
+            lastSig[0] = sig;
+
+            boolean deepOn = snap.hasRun ? snap.deepMode : AgentBrain.DEEP_MODE;
+            modeBadge.setText(deepOn ? "DEEP" : Lang.t(ctx, "STANDARD", "STANDAR"));
+            android.graphics.drawable.GradientDrawable mbg = new android.graphics.drawable.GradientDrawable();
+            mbg.setCornerRadius(8f * d);
+            mbg.setColor(deepOn ? ContextCompat.getColor(ctx, R.color.accent) : ContextCompat.getColor(ctx, R.color.card2));
+            mbg.setStroke(Math.round(1 * d), ContextCompat.getColor(ctx, R.color.stroke));
+            modeBadge.setBackground(mbg);
+            modeBadge.setTextColor(ContextCompat.getColor(ctx, deepOn ? R.color.on_accent : R.color.text_secondary));
+
+            final int savedScrollY = sv.getScrollY();
+            list.removeAllViews();
+
+            for (com.ilmi.termon.agent.TaskPipelineTracker.StageSnapshot st : snap.stages) {
+                LinearLayout card = new LinearLayout(ctx);
+                card.setOrientation(LinearLayout.VERTICAL);
+                android.graphics.drawable.GradientDrawable cbg = new android.graphics.drawable.GradientDrawable();
+                cbg.setCornerRadius(12f * d);
+                boolean running = st.status == com.ilmi.termon.agent.TaskPipelineTracker.STATUS_RUNNING;
+                boolean done = st.status == com.ilmi.termon.agent.TaskPipelineTracker.STATUS_DONE;
+                boolean failed = st.status == com.ilmi.termon.agent.TaskPipelineTracker.STATUS_FAILED;
+                cbg.setColor(ContextCompat.getColor(ctx, running ? R.color.card2 : R.color.card));
+                int strokeCol = failed ? 0xCCF43F5E : (running ? 0xCC10B981 : ContextCompat.getColor(ctx, R.color.stroke));
+                cbg.setStroke(Math.round(1 * d), strokeCol);
+                card.setBackground(cbg);
+                card.setPadding(Math.round(12 * d), Math.round(10 * d), Math.round(12 * d), Math.round(10 * d));
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                clp.bottomMargin = Math.round(8 * d);
+                card.setLayoutParams(clp);
+
+                LinearLayout topRow = new LinearLayout(ctx);
+                topRow.setOrientation(LinearLayout.HORIZONTAL);
+                topRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+                if (running) {
+                    View dot = new View(ctx);
+                    android.graphics.drawable.GradientDrawable dbg = new android.graphics.drawable.GradientDrawable();
+                    dbg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                    dbg.setColor(0xFF10B981);
+                    dot.setBackground(dbg);
+                    LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(Math.round(7 * d), Math.round(7 * d));
+                    dotLp.rightMargin = Math.round(6 * d);
+                    dot.setLayoutParams(dotLp);
+                    topRow.addView(dot);
+                }
+
+                TextView codeTv = new TextView(ctx);
+                codeTv.setText((st.index + 1) + ". " + st.code);
+                codeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                codeTv.setTypeface(null, Typeface.BOLD);
+                codeTv.setLetterSpacing(0.08f);
+                codeTv.setFontFeatureSettings("tnum");
+                codeTv.setTextColor(ContextCompat.getColor(ctx, (running || done) ? R.color.text : R.color.text_secondary));
+                codeTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                topRow.addView(codeTv);
+
                 TextView durTv = new TextView(ctx);
-                durTv.setText(String.format(java.util.Locale.US, "%.1fs", st.elapsedMs / 1000.0));
                 durTv.setFontFeatureSettings("tnum");
                 durTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
                 durTv.setTextColor(ContextCompat.getColor(ctx, R.color.text_tertiary));
                 durTv.setPadding(0, 0, Math.round(8 * d), 0);
-                topRow.addView(durTv);
-            }
-
-            TextView stateTv = new TextView(ctx);
-            stateTv.setText(failed ? Lang.t(ctx, "FAILED", "GAGAL") : (running ? Lang.t(ctx, "RUNNING", "BERJALAN") : (done ? Lang.t(ctx, "DONE", "SELESAI") : Lang.t(ctx, "WAITING", "MENUNGGU"))));
-            stateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-            stateTv.setTypeface(null, Typeface.BOLD);
-            stateTv.setLetterSpacing(0.06f);
-            stateTv.setTextColor(failed ? 0xFFF43F5E : (running ? 0xFF10B981 : (done ? ContextCompat.getColor(ctx, R.color.accent) : ContextCompat.getColor(ctx, R.color.text_tertiary))));
-            topRow.addView(stateTv);
-            card.addView(topRow);
-
-            TextView subTv = new TextView(ctx);
-            subTv.setText(st.title);
-            subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            subTv.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
-            subTv.setPadding(0, Math.round(2 * d), 0, st.evidences.isEmpty() ? 0 : Math.round(5 * d));
-            card.addView(subTv);
-
-            for (String ev : st.evidences) {
-                TextView evTv = new TextView(ctx);
-                evTv.setText("• " + ev);
-                evTv.setFontFeatureSettings("tnum");
-                evTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-                evTv.setTextColor(ev.startsWith("[!]") ? 0xFFF59E0B : ContextCompat.getColor(ctx, R.color.text));
-                evTv.setPadding(Math.round(2 * d), Math.round(1 * d), 0, Math.round(1 * d));
-                card.addView(evTv);
-            }
-            list.addView(card);
-        }
-
-        java.util.List<com.ilmi.termon.agent.SandboxDiffEngine.FileDiffSummary> diffs = com.ilmi.termon.agent.SandboxDiffEngine.listSummaries();
-        if (!diffs.isEmpty()) {
-            final int[] remainingCount = new int[] { diffs.size() };
-            final TextView diffHeader = new TextView(ctx);
-            diffHeader.setText(ctx.getString(R.string.pipeline_live_diff_title) + " (" + remainingCount[0] + ")");
-            diffHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            diffHeader.setTypeface(null, Typeface.BOLD);
-            diffHeader.setTextColor(ContextCompat.getColor(ctx, R.color.text));
-            diffHeader.setPadding(0, Math.round(10 * d), 0, Math.round(8 * d));
-            list.addView(diffHeader);
-
-            for (final com.ilmi.termon.agent.SandboxDiffEngine.FileDiffSummary df : diffs) {
-                final boolean isNewFile = com.ilmi.termon.agent.SandboxDiffEngine.isNewFile(df.relPath);
-                final LinearLayout dCard = new LinearLayout(ctx);
-                dCard.setOrientation(LinearLayout.VERTICAL);
-                android.graphics.drawable.GradientDrawable dbg = new android.graphics.drawable.GradientDrawable();
-                dbg.setCornerRadius(14f * d);
-                dbg.setColor(ContextCompat.getColor(ctx, R.color.card));
-                dbg.setStroke(Math.round(1 * d), ContextCompat.getColor(ctx, R.color.stroke));
-                dCard.setBackground(dbg);
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                dlp.bottomMargin = Math.round(10 * d);
-                dCard.setLayoutParams(dlp);
-
-                LinearLayout dTop = new LinearLayout(ctx);
-                dTop.setOrientation(LinearLayout.HORIZONTAL);
-                dTop.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                dTop.setPadding(Math.round(14 * d), Math.round(12 * d), Math.round(12 * d), Math.round(12 * d));
-
-                TextView pathTv = new TextView(ctx);
-                pathTv.setText(df.relPath);
-                pathTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-                pathTv.setTypeface(null, Typeface.BOLD);
-                pathTv.setSingleLine(true);
-                pathTv.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-                pathTv.setTextColor(ContextCompat.getColor(ctx, R.color.text));
-                LinearLayout.LayoutParams pathLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                pathLp.rightMargin = Math.round(8 * d);
-                pathTv.setLayoutParams(pathLp);
-                dTop.addView(pathTv);
-
-                if (isNewFile) {
-                    TextView newTag = new TextView(ctx);
-                    newTag.setText(Lang.t(ctx, "NEW", "BARU"));
-                    newTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-                    newTag.setTypeface(null, Typeface.BOLD);
-                    newTag.setTextColor(0xFF10B981);
-                    android.graphics.drawable.GradientDrawable tagBg = new android.graphics.drawable.GradientDrawable();
-                    tagBg.setCornerRadius(6f * d);
-                    tagBg.setColor(0x1810B981);
-                    newTag.setBackground(tagBg);
-                    newTag.setPadding(Math.round(6 * d), Math.round(2 * d), Math.round(6 * d), Math.round(2 * d));
-                    LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                    tagLp.rightMargin = Math.round(6 * d);
-                    newTag.setLayoutParams(tagLp);
-                    dTop.addView(newTag);
+                if (st.elapsedMs > 0L) {
+                    durTv.setText(String.format(java.util.Locale.US, "%.1fs", st.elapsedMs / 1000.0));
                 }
+                if (st.index >= 0 && st.index < 4) stageDurViews[st.index] = durTv;
+                topRow.addView(durTv);
 
-                TextView statTv = new TextView(ctx);
-                statTv.setFontFeatureSettings("tnum");
-                statTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-                statTv.setTypeface(null, Typeface.BOLD);
-                android.text.SpannableStringBuilder statSb = new android.text.SpannableStringBuilder();
-                String addStr = "+" + df.addedLines;
-                String remStr = "-" + df.removedLines;
-                statSb.append(addStr);
-                statSb.setSpan(new android.text.style.ForegroundColorSpan(0xFF10B981), 0, addStr.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                statSb.append("  ");
-                int remStart = statSb.length();
-                statSb.append(remStr);
-                statSb.setSpan(new android.text.style.ForegroundColorSpan(df.removedLines > 0 ? 0xFFF43F5E : ContextCompat.getColor(ctx, R.color.text_tertiary)), remStart, statSb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                statTv.setText(statSb);
-                android.graphics.drawable.GradientDrawable statBg = new android.graphics.drawable.GradientDrawable();
-                statBg.setCornerRadius(8f * d);
-                statBg.setColor(ContextCompat.getColor(ctx, R.color.card2));
-                statTv.setBackground(statBg);
-                statTv.setPadding(Math.round(8 * d), Math.round(3 * d), Math.round(8 * d), Math.round(3 * d));
-                dTop.addView(statTv);
+                TextView stateTv = new TextView(ctx);
+                stateTv.setText(failed ? Lang.t(ctx, "FAILED", "GAGAL") : (running ? Lang.t(ctx, "RUNNING", "BERJALAN") : (done ? Lang.t(ctx, "DONE", "SELESAI") : Lang.t(ctx, "WAITING", "MENUNGGU"))));
+                stateTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+                stateTv.setTypeface(null, Typeface.BOLD);
+                stateTv.setLetterSpacing(0.06f);
+                stateTv.setTextColor(failed ? 0xFFF43F5E : (running ? 0xFF10B981 : (done ? ContextCompat.getColor(ctx, R.color.accent) : ContextCompat.getColor(ctx, R.color.text_tertiary))));
+                topRow.addView(stateTv);
+                card.addView(topRow);
 
-                final TextView chevronTv = new TextView(ctx);
-                chevronTv.setText("\u25BE");
-                chevronTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-                chevronTv.setTextColor(ContextCompat.getColor(ctx, R.color.text_tertiary));
-                chevronTv.setPadding(Math.round(8 * d), 0, Math.round(2 * d), 0);
-                dTop.addView(chevronTv);
-                dCard.addView(dTop);
+                TextView subTv = new TextView(ctx);
+                subTv.setText(st.title);
+                subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                subTv.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
+                subTv.setPadding(0, Math.round(2 * d), 0, st.evidences.isEmpty() ? 0 : Math.round(5 * d));
+                card.addView(subTv);
 
-                final LinearLayout diffWrap = new LinearLayout(ctx);
-                diffWrap.setOrientation(LinearLayout.VERTICAL);
-                diffWrap.setVisibility(View.GONE);
-                android.graphics.drawable.GradientDrawable wrapBg = new android.graphics.drawable.GradientDrawable();
-                wrapBg.setCornerRadius(10f * d);
-                wrapBg.setColor(ContextCompat.getColor(ctx, R.color.bg));
-                wrapBg.setStroke(Math.round(1 * d), ContextCompat.getColor(ctx, R.color.stroke));
-                diffWrap.setBackground(wrapBg);
-                LinearLayout.LayoutParams wrapLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                wrapLp.leftMargin = Math.round(12 * d);
-                wrapLp.rightMargin = Math.round(12 * d);
-                wrapLp.bottomMargin = Math.round(12 * d);
-                diffWrap.setLayoutParams(wrapLp);
+                for (String ev : st.evidences) {
+                    TextView evTv = new TextView(ctx);
+                    evTv.setText("• " + ev);
+                    evTv.setFontFeatureSettings("tnum");
+                    evTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                    evTv.setTextColor(ev.startsWith("[!]") ? 0xFFF59E0B : ContextCompat.getColor(ctx, R.color.text));
+                    evTv.setPadding(Math.round(2 * d), Math.round(1 * d), 0, Math.round(1 * d));
+                    card.addView(evTv);
+                }
+                list.addView(card);
+            }
 
-                LinearLayout toolBar = new LinearLayout(ctx);
-                toolBar.setOrientation(LinearLayout.HORIZONTAL);
-                toolBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                toolBar.setPadding(Math.round(10 * d), Math.round(7 * d), Math.round(10 * d), Math.round(7 * d));
-                android.graphics.drawable.GradientDrawable tbBg = new android.graphics.drawable.GradientDrawable();
-                tbBg.setCornerRadii(new float[] { 10f * d, 10f * d, 10f * d, 10f * d, 0f, 0f, 0f, 0f });
-                tbBg.setColor(ContextCompat.getColor(ctx, R.color.card2));
-                toolBar.setBackground(tbBg);
+            if (!diffs.isEmpty()) {
+                final int[] remainingCount = new int[] { diffs.size() };
+                final TextView diffHeader = new TextView(ctx);
+                diffHeader.setText(ctx.getString(R.string.pipeline_live_diff_title) + " (" + remainingCount[0] + ")");
+                diffHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                diffHeader.setTypeface(null, Typeface.BOLD);
+                diffHeader.setTextColor(ContextCompat.getColor(ctx, R.color.text));
+                diffHeader.setPadding(0, Math.round(10 * d), 0, Math.round(8 * d));
+                list.addView(diffHeader);
 
-                TextView metaTv = new TextView(ctx);
-                metaTv.setFontFeatureSettings("tnum");
-                metaTv.setText(Lang.t(ctx, "Diff preview", "Pratinjau diff"));
-                metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-                metaTv.setTextColor(ContextCompat.getColor(ctx, R.color.text_tertiary));
-                metaTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-                toolBar.addView(metaTv);
+                for (final com.ilmi.termon.agent.SandboxDiffEngine.FileDiffSummary df : diffs) {
+                    final boolean isNewFile = com.ilmi.termon.agent.SandboxDiffEngine.isNewFile(df.relPath);
+                    final LinearLayout dCard = new LinearLayout(ctx);
+                    dCard.setOrientation(LinearLayout.VERTICAL);
+                    android.graphics.drawable.GradientDrawable dbg = new android.graphics.drawable.GradientDrawable();
+                    dbg.setCornerRadius(14f * d);
+                    dbg.setColor(ContextCompat.getColor(ctx, R.color.card));
+                    dbg.setStroke(Math.round(1 * d), ContextCompat.getColor(ctx, R.color.stroke));
+                    dCard.setBackground(dbg);
+                    LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    dlp.bottomMargin = Math.round(10 * d);
+                    dCard.setLayoutParams(dlp);
 
-                final boolean[] fullExpanded = new boolean[] { false };
-                final TextView expandBtn = new TextView(ctx);
-                expandBtn.setText(Lang.t(ctx, "Full", "Penuh"));
-                expandBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-                expandBtn.setTypeface(null, Typeface.BOLD);
-                expandBtn.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
-                expandBtn.setPadding(Math.round(6 * d), Math.round(3 * d), Math.round(6 * d), Math.round(3 * d));
-                expandBtn.setVisibility(View.GONE);
-                toolBar.addView(expandBtn);
+                    LinearLayout dTop = new LinearLayout(ctx);
+                    dTop.setOrientation(LinearLayout.HORIZONTAL);
+                    dTop.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                    dTop.setPadding(Math.round(14 * d), Math.round(12 * d), Math.round(12 * d), Math.round(12 * d));
 
-                final TextView copyBtn = new TextView(ctx);
-                copyBtn.setText(Lang.t(ctx, "Copy", "Salin"));
-                copyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-                copyBtn.setTypeface(null, Typeface.BOLD);
-                copyBtn.setTextColor(ContextCompat.getColor(ctx, R.color.accent));
-                copyBtn.setPadding(Math.round(8 * d), Math.round(3 * d), Math.round(8 * d), Math.round(3 * d));
-                copyBtn.setOnClickListener(v -> {
-                    String content = com.ilmi.termon.agent.SandboxDiffEngine.loadCurrentContent(df.relPath);
-                    if (content == null || content.isEmpty()) {
-                        content = com.ilmi.termon.agent.SandboxDiffEngine.loadUnifiedDiff(df.relPath);
+                    TextView pathTv = new TextView(ctx);
+                    pathTv.setText(df.relPath);
+                    pathTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                    pathTv.setTypeface(null, Typeface.BOLD);
+                    pathTv.setSingleLine(true);
+                    pathTv.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                    pathTv.setTextColor(ContextCompat.getColor(ctx, R.color.text));
+                    LinearLayout.LayoutParams pathLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    pathLp.rightMargin = Math.round(8 * d);
+                    pathTv.setLayoutParams(pathLp);
+                    dTop.addView(pathTv);
+
+                    if (isNewFile) {
+                        TextView newTag = new TextView(ctx);
+                        newTag.setText(Lang.t(ctx, "NEW", "BARU"));
+                        newTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+                        newTag.setTypeface(null, Typeface.BOLD);
+                        newTag.setTextColor(0xFF10B981);
+                        android.graphics.drawable.GradientDrawable tagBg = new android.graphics.drawable.GradientDrawable();
+                        tagBg.setCornerRadius(6f * d);
+                        tagBg.setColor(0x1810B981);
+                        newTag.setBackground(tagBg);
+                        newTag.setPadding(Math.round(6 * d), Math.round(2 * d), Math.round(6 * d), Math.round(2 * d));
+                        LinearLayout.LayoutParams tagLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        tagLp.rightMargin = Math.round(6 * d);
+                        newTag.setLayoutParams(tagLp);
+                        dTop.addView(newTag);
                     }
-                    android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-                    if (cm != null) {
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText(df.relPath, content));
-                    }
-                    copyBtn.setText(Lang.t(ctx, "Copied", "Tersalin"));
-                    copyBtn.setTextColor(0xFF10B981);
-                    copyBtn.postDelayed(() -> {
-                        copyBtn.setText(Lang.t(ctx, "Copy", "Salin"));
-                        copyBtn.setTextColor(ContextCompat.getColor(ctx, R.color.accent));
-                    }, 1500L);
-                });
-                toolBar.addView(copyBtn);
 
-                View tbSep = new View(ctx);
-                tbSep.setBackgroundColor(ContextCompat.getColor(ctx, R.color.stroke));
-                LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Math.round(1 * d), Math.round(12 * d));
-                sepLp.leftMargin = Math.round(4 * d);
-                sepLp.rightMargin = Math.round(4 * d);
-                tbSep.setLayoutParams(sepLp);
-                toolBar.addView(tbSep);
+                    TextView statTv = new TextView(ctx);
+                    statTv.setFontFeatureSettings("tnum");
+                    statTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                    statTv.setTypeface(null, Typeface.BOLD);
+                    android.text.SpannableStringBuilder statSb = new android.text.SpannableStringBuilder();
+                    String addStr = "+" + df.addedLines;
+                    String remStr = "-" + df.removedLines;
+                    statSb.append(addStr);
+                    statSb.setSpan(new android.text.style.ForegroundColorSpan(0xFF10B981), 0, addStr.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    statSb.append("  ");
+                    int remStart = statSb.length();
+                    statSb.append(remStr);
+                    statSb.setSpan(new android.text.style.ForegroundColorSpan(df.removedLines > 0 ? 0xFFF43F5E : ContextCompat.getColor(ctx, R.color.text_tertiary)), remStart, statSb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    statTv.setText(statSb);
+                    android.graphics.drawable.GradientDrawable statBg = new android.graphics.drawable.GradientDrawable();
+                    statBg.setCornerRadius(8f * d);
+                    statBg.setColor(ContextCompat.getColor(ctx, R.color.card2));
+                    statTv.setBackground(statBg);
+                    statTv.setPadding(Math.round(8 * d), Math.round(3 * d), Math.round(8 * d), Math.round(3 * d));
+                    dTop.addView(statTv);
 
-                TextView rbBtn = new TextView(ctx);
-                rbBtn.setText(ctx.getString(R.string.pipeline_rollback));
-                rbBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
-                rbBtn.setTypeface(null, Typeface.BOLD);
-                rbBtn.setTextColor(0xFFF43F5E);
-                rbBtn.setPadding(Math.round(8 * d), Math.round(3 * d), Math.round(4 * d), Math.round(3 * d));
-                rbBtn.setOnClickListener(v -> {
-                    final android.app.Dialog dlg = new android.app.Dialog(ctx);
-                    dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-                    LinearLayout dlgRoot = new LinearLayout(ctx);
-                    dlgRoot.setOrientation(LinearLayout.VERTICAL);
-                    android.graphics.drawable.GradientDrawable dlgBg = new android.graphics.drawable.GradientDrawable();
-                    dlgBg.setCornerRadius(20f * d);
-                    dlgBg.setColor(ContextCompat.getColor(ctx, R.color.card));
-                    dlgBg.setStroke(Math.round(1 * d), ContextCompat.getColor(ctx, R.color.stroke));
-                    dlgRoot.setBackground(dlgBg);
-                    dlgRoot.setPadding(Math.round(20 * d), Math.round(20 * d), Math.round(20 * d), Math.round(16 * d));
+                    final TextView chevronTv = new TextView(ctx);
+                    chevronTv.setText("\u25BE");
+                    chevronTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    chevronTv.setTextColor(ContextCompat.getColor(ctx, R.color.text_tertiary));
+                    chevronTv.setPadding(Math.round(8 * d), 0, Math.round(2 * d), 0);
+                    dTop.addView(chevronTv);
+                    dCard.addView(dTop);
 
-                    TextView dTitle = new TextView(ctx);
-                    dTitle.setText(isNewFile
-                        ? Lang.t(ctx, "Delete new file?", "Hapus file baru?")
-                        : Lang.t(ctx, "Restore previous version?", "Kembalikan versi lama?"));
-                    dTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
-                    dTitle.setTypeface(null, Typeface.BOLD);
-                    dTitle.setTextColor(ContextCompat.getColor(ctx, R.color.text));
-                    dlgRoot.addView(dTitle);
+                    final LinearLayout diffWrap = new LinearLayout(ctx);
+                    diffWrap.setOrientation(LinearLayout.VERTICAL);
+                    boolean isExpanded = expandedPaths.contains(df.relPath);
+                    diffWrap.setVisibility(isExpanded ? View.VISIBLE : View.GONE);
+                    if (isExpanded) chevronTv.setRotation(180f);
+                    android.graphics.drawable.GradientDrawable wrapBg = new android.graphics.drawable.GradientDrawable();
+                    wrapBg.setCornerRadius(10f * d);
+                    wrapBg.setColor(ContextCompat.getColor(ctx, R.color.bg));
+                    wrapBg.setStroke(Math.round(1 * d), ContextCompat.getColor(ctx, R.color.stroke));
+                    diffWrap.setBackground(wrapBg);
+                    LinearLayout.LayoutParams wrapLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    wrapLp.leftMargin = Math.round(12 * d);
+                    wrapLp.rightMargin = Math.round(12 * d);
+                    wrapLp.bottomMargin = Math.round(12 * d);
+                    diffWrap.setLayoutParams(wrapLp);
 
-                    TextView dMsg = new TextView(ctx);
-                    dMsg.setText(isNewFile
-                        ? Lang.t(ctx, df.relPath + " (+" + df.addedLines + " lines) will be permanently deleted from sandbox.",
-                            df.relPath + " (+" + df.addedLines + " baris) akan dihapus permanen dari sandbox.")
-                        : Lang.t(ctx, df.relPath + " (+" + df.addedLines + " -" + df.removedLines + ") will be restored to its snapshot before editing.",
-                            df.relPath + " (+" + df.addedLines + " -" + df.removedLines + ") akan dikembalikan ke isi sebelum diedit."));
-                    dMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                    dMsg.setLineSpacing(0f, 1.3f);
-                    dMsg.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
-                    dMsg.setPadding(0, Math.round(8 * d), 0, Math.round(18 * d));
-                    dlgRoot.addView(dMsg);
+                    LinearLayout toolBar = new LinearLayout(ctx);
+                    toolBar.setOrientation(LinearLayout.HORIZONTAL);
+                    toolBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                    toolBar.setPadding(Math.round(10 * d), Math.round(7 * d), Math.round(10 * d), Math.round(7 * d));
+                    android.graphics.drawable.GradientDrawable tbBg = new android.graphics.drawable.GradientDrawable();
+                    tbBg.setCornerRadii(new float[] { 10f * d, 10f * d, 10f * d, 10f * d, 0f, 0f, 0f, 0f });
+                    tbBg.setColor(ContextCompat.getColor(ctx, R.color.card2));
+                    toolBar.setBackground(tbBg);
 
-                    LinearLayout dActions = new LinearLayout(ctx);
-                    dActions.setOrientation(LinearLayout.HORIZONTAL);
-                    dActions.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
+                    TextView metaTv = new TextView(ctx);
+                    metaTv.setFontFeatureSettings("tnum");
+                    metaTv.setText(Lang.t(ctx, "Diff preview", "Pratinjau diff"));
+                    metaTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+                    metaTv.setTextColor(ContextCompat.getColor(ctx, R.color.text_tertiary));
+                    metaTv.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                    toolBar.addView(metaTv);
 
-                    TextView cancelBtn = new TextView(ctx);
-                    cancelBtn.setText(Lang.t(ctx, "Cancel", "Batal"));
-                    cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                    cancelBtn.setTypeface(null, Typeface.BOLD);
-                    cancelBtn.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
-                    android.graphics.drawable.GradientDrawable cancelBg = new android.graphics.drawable.GradientDrawable();
-                    cancelBg.setCornerRadius(12f * d);
-                    cancelBg.setColor(ContextCompat.getColor(ctx, R.color.card2));
-                    cancelBtn.setBackground(cancelBg);
-                    cancelBtn.setPadding(Math.round(16 * d), Math.round(9 * d), Math.round(16 * d), Math.round(9 * d));
-                    cancelBtn.setOnClickListener(cv -> dlg.dismiss());
-                    LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                    cancelLp.rightMargin = Math.round(8 * d);
-                    cancelBtn.setLayoutParams(cancelLp);
-                    dActions.addView(cancelBtn);
+                    final boolean[] fullExpanded = new boolean[] { false };
+                    final TextView expandBtn = new TextView(ctx);
+                    expandBtn.setText(Lang.t(ctx, "Full", "Penuh"));
+                    expandBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                    expandBtn.setTypeface(null, Typeface.BOLD);
+                    expandBtn.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
+                    expandBtn.setPadding(Math.round(6 * d), Math.round(3 * d), Math.round(6 * d), Math.round(3 * d));
+                    expandBtn.setVisibility(View.GONE);
+                    toolBar.addView(expandBtn);
 
-                    TextView okBtn = new TextView(ctx);
-                    okBtn.setText(isNewFile
-                        ? Lang.t(ctx, "Delete", "Hapus")
-                        : Lang.t(ctx, "Rollback", "Rollback"));
-                    okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-                    okBtn.setTypeface(null, Typeface.BOLD);
-                    okBtn.setTextColor(0xFFFFFFFF);
-                    android.graphics.drawable.GradientDrawable okBg = new android.graphics.drawable.GradientDrawable();
-                    okBg.setCornerRadius(12f * d);
-                    okBg.setColor(0xFFF43F5E);
-                    okBtn.setBackground(okBg);
-                    okBtn.setPadding(Math.round(16 * d), Math.round(9 * d), Math.round(16 * d), Math.round(9 * d));
-                    okBtn.setOnClickListener(ov -> {
-                        dlg.dismiss();
-                        java.io.File sbDir = new com.ilmi.termon.agent.AISandboxTerminal(ctx, frag.currentSessionId).getSandboxDir();
-                        String res = com.ilmi.termon.agent.SandboxDiffEngine.rollback(sbDir, df.relPath);
-                        Toast.makeText(ctx, res, Toast.LENGTH_SHORT).show();
-                        list.removeView(dCard);
-                        remainingCount[0] = Math.max(0, remainingCount[0] - 1);
-                        if (remainingCount[0] == 0) {
-                            list.removeView(diffHeader);
+                    final TextView copyBtn = new TextView(ctx);
+                    copyBtn.setText(Lang.t(ctx, "Copy", "Salin"));
+                    copyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                    copyBtn.setTypeface(null, Typeface.BOLD);
+                    copyBtn.setTextColor(ContextCompat.getColor(ctx, R.color.accent));
+                    copyBtn.setPadding(Math.round(8 * d), Math.round(3 * d), Math.round(8 * d), Math.round(3 * d));
+                    copyBtn.setOnClickListener(v -> {
+                        String content = com.ilmi.termon.agent.SandboxDiffEngine.loadCurrentContent(df.relPath);
+                        if (content == null || content.isEmpty()) {
+                            content = com.ilmi.termon.agent.SandboxDiffEngine.loadUnifiedDiff(df.relPath);
+                        }
+                        android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText(df.relPath, content));
+                        }
+                        copyBtn.setText(Lang.t(ctx, "Copied", "Tersalin"));
+                        copyBtn.setTextColor(0xFF10B981);
+                        copyBtn.postDelayed(() -> {
+                            copyBtn.setText(Lang.t(ctx, "Copy", "Salin"));
+                            copyBtn.setTextColor(ContextCompat.getColor(ctx, R.color.accent));
+                        }, 1500L);
+                    });
+                    toolBar.addView(copyBtn);
+
+                    View tbSep = new View(ctx);
+                    tbSep.setBackgroundColor(ContextCompat.getColor(ctx, R.color.stroke));
+                    LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(Math.round(1 * d), Math.round(12 * d));
+                    sepLp.leftMargin = Math.round(4 * d);
+                    sepLp.rightMargin = Math.round(4 * d);
+                    tbSep.setLayoutParams(sepLp);
+                    toolBar.addView(tbSep);
+
+                    TextView rbBtn = new TextView(ctx);
+                    rbBtn.setText(ctx.getString(R.string.pipeline_rollback));
+                    rbBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+                    rbBtn.setTypeface(null, Typeface.BOLD);
+                    rbBtn.setTextColor(0xFFF43F5E);
+                    rbBtn.setPadding(Math.round(8 * d), Math.round(3 * d), Math.round(4 * d), Math.round(3 * d));
+                    rbBtn.setOnClickListener(v -> {
+                        final android.app.Dialog dlg = new android.app.Dialog(ctx);
+                        dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+                        LinearLayout dlgRoot = new LinearLayout(ctx);
+                        dlgRoot.setOrientation(LinearLayout.VERTICAL);
+                        android.graphics.drawable.GradientDrawable dlgBg = new android.graphics.drawable.GradientDrawable();
+                        dlgBg.setCornerRadius(20f * d);
+                        dlgBg.setColor(ContextCompat.getColor(ctx, R.color.card));
+                        dlgBg.setStroke(Math.round(1 * d), ContextCompat.getColor(ctx, R.color.stroke));
+                        dlgRoot.setBackground(dlgBg);
+                        dlgRoot.setPadding(Math.round(20 * d), Math.round(20 * d), Math.round(20 * d), Math.round(16 * d));
+
+                        TextView dTitle = new TextView(ctx);
+                        dTitle.setText(isNewFile
+                            ? Lang.t(ctx, "Delete new file?", "Hapus file baru?")
+                            : Lang.t(ctx, "Restore previous version?", "Kembalikan versi lama?"));
+                        dTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+                        dTitle.setTypeface(null, Typeface.BOLD);
+                        dTitle.setTextColor(ContextCompat.getColor(ctx, R.color.text));
+                        dlgRoot.addView(dTitle);
+
+                        TextView dMsg = new TextView(ctx);
+                        dMsg.setText(isNewFile
+                            ? Lang.t(ctx, df.relPath + " (+" + df.addedLines + " lines) will be permanently deleted from sandbox.",
+                                df.relPath + " (+" + df.addedLines + " baris) akan dihapus permanen dari sandbox.")
+                            : Lang.t(ctx, df.relPath + " (+" + df.addedLines + " -" + df.removedLines + ") will be restored to its snapshot before editing.",
+                                df.relPath + " (+" + df.addedLines + " -" + df.removedLines + ") akan dikembalikan ke isi sebelum diedit."));
+                        dMsg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                        dMsg.setLineSpacing(0f, 1.3f);
+                        dMsg.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
+                        dMsg.setPadding(0, Math.round(8 * d), 0, Math.round(18 * d));
+                        dlgRoot.addView(dMsg);
+
+                        LinearLayout dActions = new LinearLayout(ctx);
+                        dActions.setOrientation(LinearLayout.HORIZONTAL);
+                        dActions.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
+
+                        TextView cancelBtn = new TextView(ctx);
+                        cancelBtn.setText(Lang.t(ctx, "Cancel", "Batal"));
+                        cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                        cancelBtn.setTypeface(null, Typeface.BOLD);
+                        cancelBtn.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
+                        android.graphics.drawable.GradientDrawable cancelBg = new android.graphics.drawable.GradientDrawable();
+                        cancelBg.setCornerRadius(12f * d);
+                        cancelBg.setColor(ContextCompat.getColor(ctx, R.color.card2));
+                        cancelBtn.setBackground(cancelBg);
+                        cancelBtn.setPadding(Math.round(16 * d), Math.round(9 * d), Math.round(16 * d), Math.round(9 * d));
+                        cancelBtn.setOnClickListener(cv -> dlg.dismiss());
+                        LinearLayout.LayoutParams cancelLp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        cancelLp.rightMargin = Math.round(8 * d);
+                        cancelBtn.setLayoutParams(cancelLp);
+                        dActions.addView(cancelBtn);
+
+                        TextView okBtn = new TextView(ctx);
+                        okBtn.setText(isNewFile
+                            ? Lang.t(ctx, "Delete", "Hapus")
+                            : Lang.t(ctx, "Rollback", "Rollback"));
+                        okBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                        okBtn.setTypeface(null, Typeface.BOLD);
+                        okBtn.setTextColor(0xFFFFFFFF);
+                        android.graphics.drawable.GradientDrawable okBg = new android.graphics.drawable.GradientDrawable();
+                        okBg.setCornerRadius(12f * d);
+                        okBg.setColor(0xFFF43F5E);
+                        okBtn.setBackground(okBg);
+                        okBtn.setPadding(Math.round(16 * d), Math.round(9 * d), Math.round(16 * d), Math.round(9 * d));
+                        okBtn.setOnClickListener(ov -> {
+                            dlg.dismiss();
+                            java.io.File sbDir = new com.ilmi.termon.agent.AISandboxTerminal(ctx, frag.currentSessionId).getSandboxDir();
+                            String res = com.ilmi.termon.agent.SandboxDiffEngine.rollback(sbDir, df.relPath);
+                            Toast.makeText(ctx, res, Toast.LENGTH_SHORT).show();
+                            expandedPaths.remove(df.relPath);
+                            list.removeView(dCard);
+                            remainingCount[0] = Math.max(0, remainingCount[0] - 1);
+                            if (remainingCount[0] == 0) {
+                                list.removeView(diffHeader);
+                            } else {
+                                diffHeader.setText(ctx.getString(R.string.pipeline_live_diff_title) + " (" + remainingCount[0] + ")");
+                            }
+                        });
+                        dActions.addView(okBtn);
+
+                        dlgRoot.addView(dActions);
+                        dlg.setContentView(dlgRoot);
+                        if (dlg.getWindow() != null) {
+                            dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                            int dlgW = Math.round(ctx.getResources().getDisplayMetrics().widthPixels * 0.86f);
+                            dlg.getWindow().setLayout(dlgW, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        }
+                        dlg.show();
+                    });
+                    toolBar.addView(rbBtn);
+                    diffWrap.addView(toolBar);
+
+                    View tbDiv = new View(ctx);
+                    tbDiv.setBackgroundColor(ContextCompat.getColor(ctx, R.color.stroke));
+                    tbDiv.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(1 * d)));
+                    diffWrap.addView(tbDiv);
+
+                    final androidx.core.widget.NestedScrollView vScroll = new androidx.core.widget.NestedScrollView(ctx);
+                    vScroll.setFillViewport(false);
+                    vScroll.setNestedScrollingEnabled(true);
+                    vScroll.setOnTouchListener((tv, ev) -> {
+                        int actEv = ev.getActionMasked();
+                        if (actEv == android.view.MotionEvent.ACTION_DOWN || actEv == android.view.MotionEvent.ACTION_MOVE) {
+                            if (tv.getParent() != null) tv.getParent().requestDisallowInterceptTouchEvent(true);
+                        } else if (actEv == android.view.MotionEvent.ACTION_UP || actEv == android.view.MotionEvent.ACTION_CANCEL) {
+                            if (tv.getParent() != null) tv.getParent().requestDisallowInterceptTouchEvent(false);
+                        }
+                        return false;
+                    });
+                    LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    vScroll.setLayoutParams(vLp);
+
+                    android.widget.HorizontalScrollView hScroll = new android.widget.HorizontalScrollView(ctx);
+                    hScroll.setFillViewport(true);
+                    hScroll.setHorizontalScrollBarEnabled(false);
+
+                    final TextView diffBody = new TextView(ctx);
+                    diffBody.setTypeface(Typeface.MONOSPACE);
+                    diffBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+                    diffBody.setLineSpacing(0f, 1.32f);
+                    diffBody.setTextIsSelectable(true);
+                    diffBody.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
+                    diffBody.setPadding(Math.round(10 * d), Math.round(8 * d), Math.round(10 * d), Math.round(8 * d));
+                    hScroll.addView(diffBody);
+                    vScroll.addView(hScroll);
+                    diffWrap.addView(vScroll);
+
+                    final boolean[] loaded = new boolean[] { false };
+                    final Runnable loadDiffNow = () -> {
+                        CharSequence ssb = buildColoredDiff(ctx, df.relPath);
+                        diffBody.setText(ssb);
+                        loaded[0] = true;
+                        int lineCount = 0;
+                        for (int k = 0; k < ssb.length(); k++) {
+                            if (ssb.charAt(k) == '\n') lineCount++;
+                        }
+                        if (lineCount > 14) {
+                            vScroll.getLayoutParams().height = Math.round(280 * d);
+                            vScroll.requestLayout();
+                            expandBtn.setVisibility(View.VISIBLE);
+                            expandBtn.setOnClickListener(ev2 -> {
+                                fullExpanded[0] = !fullExpanded[0];
+                                vScroll.getLayoutParams().height = fullExpanded[0]
+                                    ? LinearLayout.LayoutParams.WRAP_CONTENT
+                                    : Math.round(280 * d);
+                                vScroll.requestLayout();
+                                expandBtn.setText(fullExpanded[0]
+                                    ? Lang.t(ctx, "Compact", "Ringkas")
+                                    : Lang.t(ctx, "Full", "Penuh"));
+                            });
+                        }
+                    };
+                    if (isExpanded) loadDiffNow.run();
+
+                    dTop.setOnClickListener(v -> {
+                        if (diffWrap.getVisibility() == View.VISIBLE) {
+                            expandedPaths.remove(df.relPath);
+                            diffWrap.setVisibility(View.GONE);
+                            chevronTv.animate().rotation(0f).setDuration(160L).start();
                         } else {
-                            diffHeader.setText(ctx.getString(R.string.pipeline_live_diff_title) + " (" + remainingCount[0] + ")");
+                            expandedPaths.add(df.relPath);
+                            if (!loaded[0]) loadDiffNow.run();
+                            diffWrap.setVisibility(View.VISIBLE);
+                            chevronTv.animate().rotation(180f).setDuration(160L).start();
+                            sv.post(() -> sv.smoothScrollTo(0, dCard.getTop()));
                         }
                     });
-                    dActions.addView(okBtn);
 
-                    dlgRoot.addView(dActions);
-                    dlg.setContentView(dlgRoot);
-                    if (dlg.getWindow() != null) {
-                        dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-                        int dlgW = Math.round(ctx.getResources().getDisplayMetrics().widthPixels * 0.86f);
-                        dlg.getWindow().setLayout(dlgW, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    }
-                    dlg.show();
-                });
-                toolBar.addView(rbBtn);
-                diffWrap.addView(toolBar);
-
-                View tbDiv = new View(ctx);
-                tbDiv.setBackgroundColor(ContextCompat.getColor(ctx, R.color.stroke));
-                tbDiv.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(1 * d)));
-                diffWrap.addView(tbDiv);
-
-                final androidx.core.widget.NestedScrollView vScroll = new androidx.core.widget.NestedScrollView(ctx);
-                vScroll.setFillViewport(false);
-                vScroll.setNestedScrollingEnabled(true);
-                vScroll.setOnTouchListener((tv, ev) -> {
-                    int actEv = ev.getActionMasked();
-                    if (actEv == android.view.MotionEvent.ACTION_DOWN || actEv == android.view.MotionEvent.ACTION_MOVE) {
-                        if (tv.getParent() != null) tv.getParent().requestDisallowInterceptTouchEvent(true);
-                    } else if (actEv == android.view.MotionEvent.ACTION_UP || actEv == android.view.MotionEvent.ACTION_CANCEL) {
-                        if (tv.getParent() != null) tv.getParent().requestDisallowInterceptTouchEvent(false);
-                    }
-                    return false;
-                });
-                LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                vScroll.setLayoutParams(vLp);
-
-                android.widget.HorizontalScrollView hScroll = new android.widget.HorizontalScrollView(ctx);
-                hScroll.setHorizontalScrollBarEnabled(false);
-
-                final TextView diffBody = new TextView(ctx);
-                diffBody.setTypeface(Typeface.MONOSPACE);
-                diffBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-                diffBody.setLineSpacing(0f, 1.28f);
-                diffBody.setTextIsSelectable(true);
-                diffBody.setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary));
-                diffBody.setPadding(Math.round(10 * d), Math.round(8 * d), Math.round(10 * d), Math.round(8 * d));
-                hScroll.addView(diffBody);
-                vScroll.addView(hScroll);
-                diffWrap.addView(vScroll);
-
-                final boolean[] loaded = new boolean[] { false };
-                dTop.setOnClickListener(v -> {
-                    if (diffWrap.getVisibility() == View.VISIBLE) {
-                        diffWrap.setVisibility(View.GONE);
-                        chevronTv.animate().rotation(0f).setDuration(160L).start();
-                    } else {
-                        if (!loaded[0]) {
-                            String raw = com.ilmi.termon.agent.SandboxDiffEngine.loadUnifiedDiff(df.relPath);
-                            android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder();
-                            String[] lines = raw.split("\\r?\\n");
-                            int shown = 0;
-                            for (int i = 0; i < lines.length; i++) {
-                                String ln = lines[i];
-                                if (ln.startsWith("--- ") || ln.startsWith("+++ ")) continue;
-                                if (shown > 0) ssb.append("\n");
-                                int stIdx = ssb.length();
-                                ssb.append(ln);
-                                shown++;
-                                if (ln.startsWith("+")) {
-                                    ssb.setSpan(new android.text.style.ForegroundColorSpan(0xFF10B981), stIdx, ssb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                                } else if (ln.startsWith("-")) {
-                                    ssb.setSpan(new android.text.style.ForegroundColorSpan(0xFFF43F5E), stIdx, ssb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                                } else if (ln.startsWith("@@")) {
-                                    ssb.setSpan(new android.text.style.ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.accent)), stIdx, ssb.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                                }
-                            }
-                            diffBody.setText(ssb);
-                            loaded[0] = true;
-                            if (shown > 14) {
-                                vScroll.getLayoutParams().height = Math.round(280 * d);
-                                vScroll.requestLayout();
-                                expandBtn.setVisibility(View.VISIBLE);
-                                expandBtn.setOnClickListener(ev2 -> {
-                                    fullExpanded[0] = !fullExpanded[0];
-                                    vScroll.getLayoutParams().height = fullExpanded[0]
-                                        ? LinearLayout.LayoutParams.WRAP_CONTENT
-                                        : Math.round(280 * d);
-                                    vScroll.requestLayout();
-                                    expandBtn.setText(fullExpanded[0]
-                                        ? Lang.t(ctx, "Compact", "Ringkas")
-                                        : Lang.t(ctx, "Full", "Penuh"));
-                                });
-                            }
-                        }
-                        diffWrap.setVisibility(View.VISIBLE);
-                        chevronTv.animate().rotation(180f).setDuration(160L).start();
-                        sv.post(() -> sv.smoothScrollTo(0, dCard.getTop()));
-                    }
-                });
-
-                dCard.addView(diffWrap);
-                list.addView(dCard);
+                    dCard.addView(diffWrap);
+                    list.addView(dCard);
+                }
             }
-        }
+            sv.post(() -> sv.scrollTo(0, savedScrollY));
+        };
 
-        sv.addView(list);
-        root.addView(sv);
+        render.run();
+
+        final Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                if (!sheet.isShowing()) return;
+                render.run();
+                liveHandler.postDelayed(this, 1200L);
+            }
+        };
+        sheet.setOnDismissListener(dlg -> {
+            liveHandler.removeCallbacks(tick);
+            liveBadge.animate().cancel();
+        });
         sheet.setContentView(root);
         com.ilmi.termon.ui.BottomSheetHelper.applyExpandableSheet(sheet, root);
         sheet.show();
+        liveHandler.postDelayed(tick, 1200L);
     }
 }

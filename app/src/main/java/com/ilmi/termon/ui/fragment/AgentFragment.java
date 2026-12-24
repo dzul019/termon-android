@@ -542,7 +542,7 @@ public class AgentFragment extends Fragment {
         });
     }
 
-    androidx.appcompat.app.AlertDialog activeSentinelDialog;
+    android.app.Dialog activeSentinelDialog;
 
     final com.ilmi.termon.agent.SentinelPolicy.ConfirmationHandler sentinelHandler = new com.ilmi.termon.agent.SentinelPolicy.ConfirmationHandler() {
         @Override
@@ -557,22 +557,138 @@ public class AgentFragment extends Fragment {
                 callback.onResult(false);
                 return;
             }
+            float d = c.getResources().getDisplayMetrics().density;
+            boolean sensitive = tier == com.ilmi.termon.agent.SentinelPolicy.Tier.TIER3_SENSITIVE
+                || tier == com.ilmi.termon.agent.SentinelPolicy.Tier.BLOCKED;
+            int badgeCol = sensitive ? 0xFFF43F5E : 0xFFF59E0B;
+            int badgeBgCol = sensitive ? 0x1FF43F5E : 0x1FF59E0B;
+            String badgeLabel = sensitive ? "SENSITIF" : "HATI-HATI";
+
             final java.util.concurrent.atomic.AtomicBoolean answered = new java.util.concurrent.atomic.AtomicBoolean(false);
-            androidx.appcompat.app.AlertDialog dlg = new androidx.appcompat.app.AlertDialog.Builder(c)
-                .setTitle(c.getString(R.string.sentinel_confirm_title) + " (" + commandName + ")")
-                .setMessage(summary)
-                .setCancelable(false)
-                .setPositiveButton(c.getString(R.string.sentinel_approve), (d, w) -> {
-                    if (answered.compareAndSet(false, true)) callback.onResult(true);
-                })
-                .setNegativeButton(c.getString(R.string.sentinel_deny), (d, w) -> {
-                    if (answered.compareAndSet(false, true)) callback.onResult(false);
-                })
-                .setOnDismissListener(d -> {
-                    if (activeSentinelDialog == d) activeSentinelDialog = null;
-                    if (answered.compareAndSet(false, true)) callback.onResult(false);
-                })
-                .create();
+            final android.app.Dialog dlg = new android.app.Dialog(c);
+            dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            dlg.setCancelable(false);
+            dlg.setCanceledOnTouchOutside(false);
+
+            LinearLayout root = new LinearLayout(c);
+            root.setOrientation(LinearLayout.VERTICAL);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(20f * d);
+            bg.setColor(ContextCompat.getColor(c, R.color.card));
+            bg.setStroke(Math.round(1 * d), ContextCompat.getColor(c, R.color.stroke));
+            root.setBackground(bg);
+            root.setPadding(Math.round(20 * d), Math.round(18 * d), Math.round(20 * d), Math.round(16 * d));
+
+            LinearLayout topRow = new LinearLayout(c);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+            TextView badge = new TextView(c);
+            badge.setText(badgeLabel);
+            badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            badge.setTypeface(null, android.graphics.Typeface.BOLD);
+            badge.setLetterSpacing(0.08f);
+            badge.setTextColor(badgeCol);
+            android.graphics.drawable.GradientDrawable bBg = new android.graphics.drawable.GradientDrawable();
+            bBg.setCornerRadius(6f * d);
+            bBg.setColor(badgeBgCol);
+            badge.setBackground(bBg);
+            badge.setPadding(Math.round(8 * d), Math.round(3 * d), Math.round(8 * d), Math.round(3 * d));
+            topRow.addView(badge);
+
+            TextView cmdPill = new TextView(c);
+            cmdPill.setText(commandName != null ? commandName : "action");
+            cmdPill.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+            cmdPill.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            cmdPill.setTextColor(ContextCompat.getColor(c, R.color.text_secondary));
+            android.graphics.drawable.GradientDrawable pBg = new android.graphics.drawable.GradientDrawable();
+            pBg.setCornerRadius(6f * d);
+            pBg.setColor(ContextCompat.getColor(c, R.color.card2));
+            cmdPill.setBackground(pBg);
+            cmdPill.setPadding(Math.round(8 * d), Math.round(3 * d), Math.round(8 * d), Math.round(3 * d));
+            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            pillLp.leftMargin = Math.round(8 * d);
+            cmdPill.setLayoutParams(pillLp);
+            topRow.addView(cmdPill);
+            root.addView(topRow);
+
+            TextView title = new TextView(c);
+            title.setText(c.getString(R.string.sentinel_confirm_title));
+            title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f);
+            title.setTypeface(null, android.graphics.Typeface.BOLD);
+            title.setTextColor(ContextCompat.getColor(c, R.color.text));
+            title.setPadding(0, Math.round(12 * d), 0, Math.round(6 * d));
+            root.addView(title);
+
+            TextView msg = new TextView(c);
+            msg.setText(summary != null ? summary : "");
+            msg.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            msg.setLineSpacing(0f, 1.32f);
+            msg.setTextColor(ContextCompat.getColor(c, R.color.text_secondary));
+            android.graphics.drawable.GradientDrawable mBg = new android.graphics.drawable.GradientDrawable();
+            mBg.setCornerRadius(12f * d);
+            mBg.setColor(ContextCompat.getColor(c, R.color.bg));
+            mBg.setStroke(Math.round(1 * d), ContextCompat.getColor(c, R.color.stroke));
+            msg.setBackground(mBg);
+            msg.setPadding(Math.round(12 * d), Math.round(10 * d), Math.round(12 * d), Math.round(10 * d));
+            LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            msgLp.bottomMargin = Math.round(16 * d);
+            msg.setLayoutParams(msgLp);
+            root.addView(msg);
+
+            LinearLayout actions = new LinearLayout(c);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
+
+            TextView denyBtn = new TextView(c);
+            denyBtn.setText(c.getString(R.string.sentinel_deny));
+            denyBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
+            denyBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+            denyBtn.setTextColor(ContextCompat.getColor(c, R.color.text_secondary));
+            android.graphics.drawable.GradientDrawable denyBg = new android.graphics.drawable.GradientDrawable();
+            denyBg.setCornerRadius(12f * d);
+            denyBg.setColor(ContextCompat.getColor(c, R.color.card2));
+            denyBtn.setBackground(denyBg);
+            denyBtn.setPadding(Math.round(16 * d), Math.round(9 * d), Math.round(16 * d), Math.round(9 * d));
+            denyBtn.setOnClickListener(v -> {
+                if (answered.compareAndSet(false, true)) callback.onResult(false);
+                dlg.dismiss();
+            });
+            LinearLayout.LayoutParams denyLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            denyLp.rightMargin = Math.round(8 * d);
+            denyBtn.setLayoutParams(denyLp);
+            actions.addView(denyBtn);
+
+            TextView allowBtn = new TextView(c);
+            allowBtn.setText(c.getString(R.string.sentinel_approve));
+            allowBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f);
+            allowBtn.setTypeface(null, android.graphics.Typeface.BOLD);
+            allowBtn.setTextColor(sensitive ? 0xFFFFFFFF : ContextCompat.getColor(c, R.color.on_accent));
+            android.graphics.drawable.GradientDrawable allowBg = new android.graphics.drawable.GradientDrawable();
+            allowBg.setCornerRadius(12f * d);
+            allowBg.setColor(sensitive ? 0xFFF43F5E : ContextCompat.getColor(c, R.color.accent));
+            allowBtn.setBackground(allowBg);
+            allowBtn.setPadding(Math.round(16 * d), Math.round(9 * d), Math.round(16 * d), Math.round(9 * d));
+            allowBtn.setOnClickListener(v -> {
+                if (answered.compareAndSet(false, true)) callback.onResult(true);
+                dlg.dismiss();
+            });
+            actions.addView(allowBtn);
+
+            root.addView(actions);
+            dlg.setOnDismissListener(dv -> {
+                if (activeSentinelDialog == dv) activeSentinelDialog = null;
+                if (answered.compareAndSet(false, true)) callback.onResult(false);
+            });
+            dlg.setContentView(root);
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                int dlgW = Math.round(c.getResources().getDisplayMetrics().widthPixels * 0.86f);
+                dlg.getWindow().setLayout(dlgW, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
             activeSentinelDialog = dlg;
             dlg.show();
         }

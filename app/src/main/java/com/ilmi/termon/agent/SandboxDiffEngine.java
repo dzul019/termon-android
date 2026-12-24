@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -101,26 +102,94 @@ public final class SandboxDiffEngine {
             rec = RECORDS.get(relPath.trim());
         }
         if (rec == null) return "Diff tidak ditemukan untuk: " + relPath;
-        String[] oldLines = rec.originalContent.isEmpty() ? new String[0] : rec.originalContent.split("\\r?\\n", -1);
-        String[] newLines = rec.currentContent.isEmpty() ? new String[0] : rec.currentContent.split("\\r?\\n", -1);
+        String[] oldLines = splitLines(rec.originalContent);
+        String[] newLines = splitLines(rec.currentContent);
+        if (!rec.existedBefore && oldLines.length == 0) {
+            StringBuilder sb = new StringBuilder();
+            sb.append("--- /dev/null\n");
+            sb.append("+++ b/").append(rec.relPath).append("\n");
+            int limit = Math.min(newLines.length, 240);
+            sb.append("@@ -0,0 +1,").append(newLines.length).append(" @@\n");
+            for (int i = 0; i < limit; i++) {
+                sb.append("+").append(newLines[i]).append("\n");
+            }
+            if (newLines.length > limit) {
+                sb.append("... (").append(newLines.length - limit).append(" baris tambahan dipotong)\n");
+            }
+            return sb.toString().trim();
+        }
+        List<String> ops = computeDiffOps(oldLines, newLines);
+        int totalOps = ops.size();
+        int[] oldIdx = new int[totalOps];
+        int[] newIdx = new int[totalOps];
+        boolean[] changed = new boolean[totalOps];
+        int oi = 1;
+        int ni = 1;
+        boolean anyChange = false;
+        for (int i = 0; i < totalOps; i++) {
+            char kind = ops.get(i).charAt(0);
+            oldIdx[i] = oi;
+            newIdx[i] = ni;
+            if (kind == ' ') {
+                oi++;
+                ni++;
+            } else if (kind == '-') {
+                changed[i] = true;
+                anyChange = true;
+                oi++;
+            } else {
+                changed[i] = true;
+                anyChange = true;
+                ni++;
+            }
+        }
         StringBuilder sb = new StringBuilder();
         sb.append("--- a/").append(rec.relPath).append("\n");
         sb.append("+++ b/").append(rec.relPath).append("\n");
-        sb.append("@@ +").append(rec.addedLines).append(" -").append(rec.removedLines).append(" @@\n");
-        int max = Math.max(oldLines.length, newLines.length);
-        int limit = Math.min(max, 240);
-        for (int i = 0; i < limit; i++) {
-            String o = i < oldLines.length ? oldLines[i] : null;
-            String n = i < newLines.length ? newLines[i] : null;
-            if (o != null && o.equals(n)) {
-                sb.append(" ").append(o).append("\n");
-            } else {
-                if (o != null) sb.append("-").append(o).append("\n");
-                if (n != null) sb.append("+").append(n).append("\n");
-            }
+        if (!anyChange) {
+            return sb.append("(tidak ada perbedaan)").toString();
         }
-        if (max > limit) {
-            sb.append("... (").append(max - limit).append(" baris tambahan dipotong)\n");
+        int context = 3;
+        int shownLines = 0;
+        int maxLines = 240;
+        int i = 0;
+        while (i < totalOps && shownLines < maxLines) {
+            if (!changed[i]) {
+                i++;
+                continue;
+            }
+            int hStart = Math.max(0, i - context);
+            int hEnd = Math.min(totalOps - 1, i + context);
+            while (hEnd + 1 < totalOps) {
+                int nextChange = -1;
+                int searchLimit = Math.min(totalOps - 1, hEnd + context * 2 + 1);
+                for (int k = hEnd + 1; k <= searchLimit; k++) {
+                    if (changed[k]) {
+                        nextChange = k;
+                        break;
+                    }
+                }
+                if (nextChange < 0) break;
+                hEnd = Math.min(totalOps - 1, nextChange + context);
+            }
+            int oldCount = 0;
+            int newCount = 0;
+            for (int k = hStart; k <= hEnd; k++) {
+                char kind = ops.get(k).charAt(0);
+                if (kind == ' ' || kind == '-') oldCount++;
+                if (kind == ' ' || kind == '+') newCount++;
+            }
+            sb.append("@@ -").append(oldIdx[hStart]).append(",").append(oldCount)
+              .append(" +").append(newIdx[hStart]).append(",").append(newCount).append(" @@\n");
+            for (int k = hStart; k <= hEnd; k++) {
+                if (shownLines >= maxLines) break;
+                sb.append(ops.get(k)).append("\n");
+                shownLines++;
+            }
+            i = hEnd + 1;
+        }
+        if (shownLines >= maxLines) {
+            sb.append("... (preview dibatasi ").append(maxLines).append(" baris)\n");
         }
         return sb.toString().trim();
     }
@@ -215,18 +284,129 @@ public final class SandboxDiffEngine {
         }
     }
 
+    private static String[] splitLines(String text) {
+        if (text == null || text.isEmpty()) return new String[0];
+        return text.split("\\r?\\n", -1);
+    }
+
+    private static List<String> computeDiffOps(String[] oldLines, String[] newLines) {
+        int oLen = oldLines.length;
+        int nLen = newLines.length;
+        int p = 0;
+        while (p < oLen && p < nLen && oldLines[p].equals(newLines[p])) {
+            p++;
+        }
+        int s = 0;
+        while (s < (oLen - p) && s < (nLen - p) && oldLines[oLen - 1 - s].equals(newLines[nLen - 1 - s])) {
+            s++;
+        }
+        int n = oLen - p - s;
+        int m = nLen - p - s;
+        List<String> ops = new ArrayList<>(oLen + Math.max(0, m - n) + 8);
+        for (int i = 0; i < p; i++) {
+            ops.add(" " + oldLines[i]);
+        }
+        if (n == 0) {
+            for (int j = 0; j < m; j++) {
+                ops.add("+" + newLines[p + j]);
+            }
+        } else if (m == 0) {
+            for (int i = 0; i < n; i++) {
+                ops.add("-" + oldLines[p + i]);
+            }
+        } else {
+            int maxD = Math.min(n + m, 400);
+            int offset = maxD;
+            int[] v = new int[2 * maxD + 1];
+            Arrays.fill(v, -1);
+            v[offset + 1] = 0;
+            List<int[]> trace = new ArrayList<>();
+            boolean found = false;
+            for (int d = 0; d <= maxD; d++) {
+                trace.add(Arrays.copyOfRange(v, offset - d, offset + d + 1));
+                for (int k = -d; k <= d; k += 2) {
+                    int idx = offset + k;
+                    int x;
+                    if (k == -d || (k != d && v[idx - 1] < v[idx + 1])) {
+                        x = v[idx + 1];
+                    } else {
+                        x = v[idx - 1] + 1;
+                    }
+                    int y = x - k;
+                    while (x < n && y < m && oldLines[p + x].equals(newLines[p + y])) {
+                        x++;
+                        y++;
+                    }
+                    v[idx] = x;
+                    if (x >= n && y >= m) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (found) break;
+            }
+            if (found) {
+                List<String> rev = new ArrayList<>(n + m);
+                int x = n;
+                int y = m;
+                for (int d = trace.size() - 1; d > 0; d--) {
+                    int[] vd = trace.get(d);
+                    int k = x - y;
+                    int prevK;
+                    if (k == -d || (k != d && vd[d + k - 1] < vd[d + k + 1])) {
+                        prevK = k + 1;
+                    } else {
+                        prevK = k - 1;
+                    }
+                    int prevX = vd[d + prevK];
+                    int prevY = prevX - prevK;
+                    while (x > prevX && y > prevY) {
+                        x--;
+                        y--;
+                        rev.add(" " + oldLines[p + x]);
+                    }
+                    if (x == prevX) {
+                        y--;
+                        rev.add("+" + newLines[p + y]);
+                    } else {
+                        x--;
+                        rev.add("-" + oldLines[p + x]);
+                    }
+                }
+                while (x > 0 && y > 0) {
+                    x--;
+                    y--;
+                    rev.add(" " + oldLines[p + x]);
+                }
+                for (int i = rev.size() - 1; i >= 0; i--) {
+                    ops.add(rev.get(i));
+                }
+            } else {
+                for (int i = 0; i < n; i++) {
+                    ops.add("-" + oldLines[p + i]);
+                }
+                for (int j = 0; j < m; j++) {
+                    ops.add("+" + newLines[p + j]);
+                }
+            }
+        }
+        for (int i = 0; i < s; i++) {
+            ops.add(" " + oldLines[oLen - s + i]);
+        }
+        return ops;
+    }
+
     private static int[] computeLineCounts(String before, String after) {
-        String[] oldLines = before.isEmpty() ? new String[0] : before.split("\\r?\\n", -1);
-        String[] newLines = after.isEmpty() ? new String[0] : after.split("\\r?\\n", -1);
+        String[] oldLines = splitLines(before);
+        String[] newLines = splitLines(after);
+        List<String> ops = computeDiffOps(oldLines, newLines);
         int added = 0;
         int removed = 0;
-        int max = Math.max(oldLines.length, newLines.length);
-        for (int i = 0; i < max; i++) {
-            String o = i < oldLines.length ? oldLines[i] : null;
-            String n = i < newLines.length ? newLines[i] : null;
-            if (o != null && o.equals(n)) continue;
-            if (o != null) removed++;
-            if (n != null) added++;
+        for (String op : ops) {
+            if (op.isEmpty()) continue;
+            char kind = op.charAt(0);
+            if (kind == '+') added++;
+            else if (kind == '-') removed++;
         }
         return new int[]{added, removed};
     }
@@ -249,6 +429,7 @@ public final class SandboxDiffEngine {
                         o.put("removedLines", rec.removedLines);
                         o.put("updatedAtMs", rec.updatedAtMs);
                         o.put("existedBefore", rec.existedBefore);
+                        o.put("diffAlgo", 2);
                         arr.put(o);
                         saved++;
                     }
@@ -295,12 +476,17 @@ public final class SandboxDiffEngine {
                     if (o == null) continue;
                     String rp = o.optString("relPath", "");
                     if (rp.isEmpty()) continue;
+                    String origC = o.optString("originalContent", "");
+                    String currC = o.optString("currentContent", "");
+                    int addC = o.optInt("addedLines", 0);
+                    int remC = o.optInt("removedLines", 0);
+                    int[] stats = o.optInt("diffAlgo", 1) >= 2 ? new int[]{addC, remC} : computeLineCounts(origC, currC);
                     RECORDS.put(rp, new SnapshotRecord(
                         rp,
-                        o.optString("originalContent", ""),
-                        o.optString("currentContent", ""),
-                        o.optInt("addedLines", 0),
-                        o.optInt("removedLines", 0),
+                        origC,
+                        currC,
+                        stats[0],
+                        stats[1],
                         o.optLong("updatedAtMs", 0L),
                         o.optBoolean("existedBefore", false)
                     ));
